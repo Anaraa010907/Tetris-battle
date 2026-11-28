@@ -1,0 +1,20 @@
+{
+  "en": {
+    "sndTitle": "Sound",
+    "snd_music": "Music",
+    "snd_sfx": "Effects",
+    "snd_voice": "Announcer voice",
+    "sndAdaptive": "Music follows the fight",
+    "sndAdaptiveNote": "The music speeds up with a heartbeat when your stack gets high or garbage is coming, and calms down when you are safe again.",
+    "sndTest": "Test"
+  },
+  "mn": {
+    "sndTitle": "Дуу",
+    "snd_music": "Хөгжим",
+    "snd_sfx": "Эффект",
+    "snd_voice": "Хөтлөгчийн дуу",
+    "sndAdaptive": "Хөгжим тулаанд тааруулах",
+    "sndAdaptiveNote": "Самбар өндөр болох эсвэл хог мөр ирж байвал хөгжим зүрхний цохилттой хамт хурдасна. Аюулгүй болоход буцаад тайвширна.",
+    "sndTest": "Турших"
+  }
+}

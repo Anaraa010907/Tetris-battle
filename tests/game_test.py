@@ -2,7 +2,7 @@
 """Browser tests for the built index.html (rules, touch controls, game flows, the offline and cloud paths).
 
     python3 tests/game_test.py                 all groups
-    python3 tests/game_test.py rules flows     only the named groups: rules, touch, flows, cloud, controls, friends, look, store, coach, lessons
+    python3 tests/game_test.py rules flows     only the named groups: rules, touch, flows, cloud, controls, friends, look, store, coach, lessons, sound
 
 Environment: CHROME (browser binary, default: Playwright's Chromium), TEST_OUT (screenshot folder).
 Exit code 1 when a check fails or the page throws. Checks read state through the game's own globals
@@ -15,7 +15,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PAGE = os.path.join(ROOT, 'index.html')
 OUT = os.path.join(os.environ.get('TEST_OUT') or tempfile.mkdtemp(prefix='neon-test-'), '')
 os.makedirs(OUT, exist_ok=True)
-GROUPS = [g for g in sys.argv[1:] if not g.startswith('-')] or ['rules', 'touch', 'flows', 'cloud', 'controls', 'friends', 'look', 'store', 'coach', 'lessons']
+GROUPS = [g for g in sys.argv[1:] if not g.startswith('-')] or ['rules', 'touch', 'flows', 'cloud', 'controls', 'friends', 'look', 'store', 'coach', 'lessons', 'sound']
 R, ERRS = {}, []
 
 
@@ -1237,7 +1237,7 @@ async def coach(br):
     check('...and following it gets the quad', await pg.evaluate("(%s)(coachPlan(boards[0]))" % FOLLOW) and await pg.evaluate("(()=>{const b=boards[0];hard(b);return b.lines})()") == 4)
     await pg.screenshot(path=OUT + 'coach_play.png')
     # replans when the player moves the piece somewhere else
-    r = await pg.evaluate("""(()=>{const b=boards[0];%s;b.hold=-1;b.canHold=true;place(b,6);coachCache.key='';const a=coachCurrent();
+    r = await pg.evaluate("""(()=>{const b=boards[0];%s;b.hold=-1;place(b,6);b.canHold=false;coachCache.key='';const a=coachCurrent();
       move(b,-1,0);move(b,-1,0);move(b,-1,0);const c=coachCurrent();return !!a&&!!c&&(%s)(c)})()""" % (CLEAR, FOLLOW.replace("if(p.hold)action('hold');", '')))
     check('after the player moves, the keys start from where the piece is', r)
     # the coach plays 120 pieces by itself: every path is right and it keeps attacking
@@ -1382,6 +1382,81 @@ async def lessons(br):
     await pg.click('[data-mode=both]'); await pg.click('#wlLater')
     check('Later closes the welcome without a lesson', await pg.evaluate("$('modal').hidden&&state==='title'&&profile.ctl.mode==='both'"))
     await ctx.close()
+
+# ====================================================================== sound (announcer, adaptive music, built sounds)
+async def sound(br):
+    print('sound', flush=True)
+    # a browser that lets audio start without a tap, so the Web Audio paths really run
+    br2 = await br.browser_type.launch(executable_path=os.environ.get('CHROME') or None, args=['--no-sandbox', '--autoplay-policy=no-user-gesture-required'])
+    ctx = await br2.new_context(viewport={'width': 393, 'height': 852}, device_scale_factor=2)
+    await ctx.add_init_script("localStorage.setItem('kb-onboarded','1')")
+    pg = await ctx.new_page(); pg.on('pageerror', lambda e: ERRS.append('PAGEERROR ' + str(e)))
+    await pg.goto('file://' + PAGE)
+    await wait(pg, "VOICES.every(k=>audio.has('v_'+k))", 10000)
+    check('all 21 announcer clips decode', await pg.evaluate("VOICES.length===21&&VOICES.every(k=>audio.has('v_'+k))"))
+    await pg.mouse.click(5, 5)
+    await wait(pg, "!!audio.context", 5000)
+    r = await pg.evaluate("(()=>{try{for(let i=1;i<=12;i++)comboNote(i);for(const k in SFX)sfx(k);return 'ok'}catch(e){return String(e)}})()")
+    check('combo notes and every built sound play without errors', r == 'ok', r)
+    check('sound levels: defaults and bad values', await pg.evaluate(
+        "JSON.stringify(sndClean())===JSON.stringify({music:70,sfx:80,voice:90,adaptive:true})&&JSON.stringify(sndClean({music:200,sfx:'x',voice:33,adaptive:0}))===JSON.stringify({music:70,sfx:80,voice:35,adaptive:true})"))
+    # the announcer: what each lock calls, and who cuts in
+    await pg.evaluate("window.SAID=[];const p0=audio.play;audio.play=(n,o)=>{if(n.startsWith('v_'))SAID.push(n.slice(2));return p0(n,o)};0")
+    calls = await pg.evaluate("""(()=>{const out=[];const run=f=>{SAID.length=0;sayState.until=0;sayState.queue=[];f();out.push(SAID.join(','));};
+      run(()=>soundLock(2,2,false,4,0,0,0));
+      run(()=>soundLock(4,0,false,5,1,0,0));
+      run(()=>soundLock(1,0,false,1,-1,3,0));
+      run(()=>soundLock(2,0,true,11,-1,0,0));
+      run(()=>soundLock(4,0,false,4,0,0,4));
+      run(()=>soundLock(1,0,false,0,-1,-1,0));
+      run(()=>soundLock(3,2,false,6,0,0,0));
+      return out})()""")
+    check('calls: T-spin double, quad, 3 combo, all clear, quad, quiet single, T-spin triple',
+          calls == ['tsd', 'quad', 'combo', 'allclear', 'quad', '', 'tst'], calls)
+    r = await pg.evaluate("(()=>{SAID.length=0;sayState.until=0;sayState.queue=[];soundLock(4,0,false,5,1,0,0);return sayState.queue.slice()})()")
+    check('back-to-back is queued to follow the quad', r == ['b2b'], r)
+    r = await pg.evaluate("(()=>{SAID.length=0;sayState.until=0;sayState.queue=[];soundLock(4,0,false,4,0,0,4);return sayState.queue.slice()})()")
+    check('a quad that cancels 4+ incoming rows: "Counter!" follows', r == ['counter'], r)
+    r = await pg.evaluate("(()=>{SAID.length=0;sayState.until=0;say('quad');say('triple');say('tst');return SAID.join(',')})()")
+    check('a bigger call cuts in, a smaller one waits its turn or is dropped', r == 'quad,tst', r)
+    r = await pg.evaluate("(()=>{SAID.length=0;sayState.until=0;profile.snd.voice=0;say('tsd');profile.snd.voice=90;profile.sound=false;say('tsd');profile.sound=true;return SAID.length})()")
+    check('no calls with the voice at 0 or the sound off', r == 0, r)
+    # the music follows the fight
+    await pg.evaluate("profile.fmt='single';startPractice()")
+    await pg.evaluate(FREEZE)
+    await pg.evaluate("SAID.length=0;sayState.until=0;moodState.lastDanger=-1e9;(()=>{const b=boards[0];for(let y=4;y<H;y++){b.cells[y]=Array(W).fill(8);b.cells[y][y%W]=0}})()")
+    await pg.wait_for_timeout(1500)
+    r = await pg.evaluate("[moodState.level,$('boards').classList.contains('danger'),audio.musicRateNow>1.1,SAID.includes('danger')]")
+    check('a high stack: danger level, red pulse, music faster, "Danger!" once', r == [2, True, True, True], r)
+    await pg.evaluate("boards[0].cells=Array.from({length:H},emptyRow)")
+    await pg.wait_for_timeout(1500)
+    r = await pg.evaluate("[moodState.level,$('boards').classList.contains('danger'),audio.musicRateNow<1.02]")
+    check('safe again: calm, no pulse, music back to normal', r == [0, False, True], r)
+    await pg.evaluate("(()=>{const b=boards[1];for(let y=3;y<H;y++){b.cells[y]=Array(W).fill(8);b.cells[y][2]=0}})()")
+    await pg.wait_for_timeout(1200)
+    check('rival about to top out: a little faster for the finish', await pg.evaluate("moodState.finish&&audio.musicRateNow>1.03&&audio.musicRateNow<1.08"))
+    await pg.evaluate("boards[1].cells=Array.from({length:H},emptyRow);profile.snd.adaptive=false;(()=>{const b=boards[0];for(let y=4;y<H;y++){b.cells[y]=Array(W).fill(8);b.cells[y][1]=0}})()")
+    await pg.wait_for_timeout(1200)
+    check('adaptive music off: same speed, no pulse', await pg.evaluate("audio.musicRateNow<1.02&&!$('boards').classList.contains('danger')"))
+    await pg.evaluate("profile.snd.adaptive=true;leaveMatch()")
+    # a real game: a T-spin double from the player calls it out
+    await pg.evaluate("profile.fmt='single';startPractice()")
+    await pg.evaluate(FREEZE)
+    await pg.evaluate("SAID.length=0;sayState.until=0;(()=>{const b=boards[0];%s;b.cells[19]=[8,8,8,8,0,8,8,8,8,8];b.cells[18]=[8,8,8,0,0,0,8,8,8,8];b.cells[17][3]=8;place(b,2)})()" % CLEAR)
+    await pg.evaluate("(()=>{const b=boards[0];const p=coachPlan(b);for(const m of p.moves){if(m==='L')move(b,-1,0);else if(m==='R')move(b,1,0);else if(m==='C')rotate(b,1);else if(m==='A')rotate(b,-1);else if(m==='D')while(move(b,0,1));}hard(b)})()")
+    check('in a game: the T-spin double is called out', await pg.evaluate("SAID.includes('tsd')"), await pg.evaluate("SAID"))
+    await pg.evaluate("leaveMatch()")
+    # Settings → Sound
+    await pg.click('#settings'); await pg.click('#sndBtn')
+    check('Settings → Sound has three levels and the adaptive switch', await pg.evaluate("!!$('sndmusic')&&!!$('sndsfx')&&!!$('sndvoice')&&$('sndAdaptive').textContent.includes(t('on'))"))
+    await pg.fill('#sndmusic', '40'); await pg.fill('#sndvoice', '0')
+    await pg.click('#sndAdaptive')
+    r = await pg.evaluate("[JSON.parse(localStorage.getItem('neon-duel')).snd,document.querySelector('audio[loop]')?Math.round(document.querySelector('audio[loop]').volume*1000):-1]")
+    check('levels and the switch are saved and applied', r[0] == {'music': 40, 'sfx': 80, 'voice': 0, 'adaptive': False} and r[1] == round(.28 * .4 * 1000), r)
+    await pg.screenshot(path=OUT + 'sound_settings.png')
+    await pg.click('#sndDone')
+    check('Done returns to Settings', await pg.evaluate("!!$('sndBtn')"))
+    await ctx.close(); await br2.close()
 
 
 async def main():

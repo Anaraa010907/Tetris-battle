@@ -1,0 +1,4 @@
+/* danger: a red pulse round the board while the music races (46-sound.js) */
+#boards.danger #board{animation:dangerPulse .62s ease-in-out infinite}
+@keyframes dangerPulse{0%,100%{box-shadow:0 0 0 1px #ff3b3b55,0 0 14px #ff3b3b33}35%{box-shadow:0 0 0 2px #ff3b3bcc,0 0 28px #ff3b3b88}}
+@media (prefers-reduced-motion:reduce){#boards.danger #board{animation:none;box-shadow:0 0 0 2px #ff3b3b99}}

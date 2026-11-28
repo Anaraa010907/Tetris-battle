@@ -20,7 +20,7 @@ let raf;
 function frame(now){
   const dt=Math.min((now-last)/1000,.1);last=now;acc+=dt;
   while(acc>=1/60){step(1/60);acc-=1/60}
-  render();raf=requestAnimationFrame(frame);
+  render();moodFrame(dt);raf=requestAnimationFrame(frame);
 }
 function unlockAudio(){audio.setMuted(!profile.sound);if(state==='play')audio.startMusic();else audio.stopMusic()}
 document.addEventListener('visibilitychange',()=>{

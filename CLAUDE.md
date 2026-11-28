@@ -28,7 +28,8 @@ JS file map: `10-profile` (saved profile, translate), `11-ranks` (daily reward, 
 (profile, ladder, leaderboard dialogs), `40-rules` (board, SRS, attacks, garbage), `41-ai`, `42-input`
 (actions), `43-handling` (DAS / ARR / soft drop for held buttons and keys), `44-coach` (admin-only coach
 for practice games: best placement search, hint drawing, admin sign-in; see `docs/ADMIN.md`), `45-lessons` (first-run
-control style chooser, 10 hands-on lessons taught by the coach, Help menu, attack table), `50-match` (practice / bot /
+control style chooser, 10 hands-on lessons taught by the coach, Help menu, attack table), `46-sound` (English
+announcer calls from `src/assets/voice/`, music that speeds up in danger, Web Audio effects, Settings → Sound), `50-match` (practice / bot /
 online / friend series flow, results), `51-online` (Realtime client, matchmaking, live 1v1), `52-friends`
 (friend rooms by code, unranked), `59-skins` (block skins registry, tile styles, previews), `60-render`,
 `61-loop`, `62-fx` (sparks, attack orbs, shake, progress bar, celebrations), `63-home` (home screen art),

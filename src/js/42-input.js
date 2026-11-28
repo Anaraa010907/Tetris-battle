@@ -5,16 +5,16 @@ function action(a){
   const b=boards[0];
   if(a==='left')move(b,-1,0);
   if(a==='right')move(b,1,0);
-  if(a==='rotate')rotate(b,1);
-  if(a==='ccw')rotate(b,-1);
-  if(a==='r180')rotate(b,2);
+  if(a==='rotate'&&rotate(b,1))sfx('rotate');
+  if(a==='ccw'&&rotate(b,-1))sfx('rotate');
+  if(a==='r180'&&rotate(b,2))sfx('rotate');
   if(a==='soft')for(let i=0;i<param('softCells');i++)if(!move(b,0,1))break;
   if(a==='down1')move(b,0,1);
-  if(a==='hard')hard(b);
+  if(a==='hard'){sfx('drop');hard(b)}
   if(a==='hold'&&b.canHold){
     const cur=b.piece.id;
     if(b.hold<0)spawn(b);else place(b,b.hold);
-    b.hold=cur;b.canHold=false;sound('lock');
+    b.hold=cur;b.canHold=false;sfx('hold');
     if(b.dead)finishRound(b);
     else if(isOnline())Net.sendState();
   }
