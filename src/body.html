@@ -121,6 +121,20 @@
       </div>
     </section>
     <section class="screen" id="gameplay" data-screen="gameplay" hidden>
+      <div id="lessonBox">
+        <div>
+          <span class="eyebrow" id="lessonStep">
+          </span>
+          <b id="lessonTitle">
+          </b>
+        </div>
+        <p id="lessonGoal">
+        </p>
+        <p id="lessonTries">
+        </p>
+        <button id="lessonSkip" data-t="lessonSkip">
+        </button>
+      </div>
       <div class="row spread" id="playbar">
         <b id="time">0:00.0</b>
         <div class="vsgroup">
@@ -134,6 +148,16 @@
         <canvas id="board" width="560" height="1120" data-action="gesture">
         </canvas>
         <div id="coachTip" hidden>
+        </div>
+        <div id="coachHand" hidden>
+          <i class="arrow">
+          </i>
+          <i class="ring">
+          </i>
+          <i class="tip">
+          </i>
+          <span>
+          </span>
         </div>
         <div id="meter" class="gmeter" aria-hidden="true">
           <i>
@@ -176,6 +200,8 @@
           <div class="rivalwrap">
             <canvas id="rival" width="240" height="480">
             </canvas>
+            <b id="rivalHit" hidden>
+            </b>
             <div id="rmeter" class="gmeter" aria-hidden="true">
               <i>
               </i>
@@ -184,18 +210,6 @@
             </div>
           </div>
           <div class="muted" id="rinc">
-          </div>
-          <div id="lessonBox">
-            <span class="eyebrow" id="lessonStep">
-            </span>
-            <b id="lessonTitle">
-            </b>
-            <p id="lessonGoal">
-            </p>
-            <p id="lessonTries">
-            </p>
-            <button id="lessonSkip" data-t="lessonSkip">
-            </button>
           </div>
         </aside>
       </div>

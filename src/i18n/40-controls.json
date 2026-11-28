@@ -26,7 +26,7 @@
     "sizeLarge": "Том",
     "keysNote": "Гар: ← → хөдөлгөх · ↓ зөөлөн буулгах · ↑ эсвэл X баруун тийш, Z зүүн тийш эргүүлэх · A хагас эргэлт · Space унагах · C хадгалах · P түр зогсоох",
     "ctlReset": "Анхны тохиргоо",
-    "hintNoFlick": "Товш: эргүүлэх · Гулсуул: хөдөлгөх · Доош чир: буулгах · Дээш: хадгалах"
+    "hintNoFlick": "Баруун/зүүн талд товш: эргүүлэх · Гулсуул: хөдөлгөх · Доош чир: буулгах · Дээш: хадгалах"
   },
   "en": {
     "controls": "Controls",
@@ -55,6 +55,6 @@
     "sizeLarge": "Large",
     "keysNote": "Keyboard: ← → move · ↓ soft drop · ↑ or X rotate right, Z rotate left · A half turn · Space hard drop · C hold · P pause",
     "ctlReset": "Reset to defaults",
-    "hintNoFlick": "Tap: rotate · Slide: move · Drag down: soft drop · Swipe up: hold"
+    "hintNoFlick": "Tap right/left: rotate · Slide: move · Drag down: soft drop · Swipe up: hold"
   }
 }

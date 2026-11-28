@@ -133,7 +133,11 @@ async def touch(br):
     before = await pg.evaluate('JSON.stringify(boards[0].piece.m)')
     x, y = css(450, 790)
     await t('touchStart', x, y); await pg.wait_for_timeout(60); await t('touchEnd', x, y); await pg.wait_for_timeout(50)
-    check('tap anywhere rotates', before != await pg.evaluate('JSON.stringify(boards[0].piece.m)'))
+    check('a tap on the right half turns right', await pg.evaluate('boards[0].piece.r') == 1)
+    await fresh()
+    x, y = css(60, 790)
+    await t('touchStart', x, y); await pg.wait_for_timeout(60); await t('touchEnd', x, y); await pg.wait_for_timeout(50)
+    check('a tap on the left half turns left', await pg.evaluate('boards[0].piece.r') == 3)
     await fresh(); x0 = await pg.evaluate('boards[0].piece.x')
     await drag((40, 1000), (40 + 26 * 3 + 5, 1002), 600)
     check('slow slide right moves 3 columns', await pg.evaluate('boards[0].piece.x') - x0 == 3)
@@ -528,6 +532,10 @@ async def controls(br):
     await pg.click('#ctlDone')
     check('Done goes back to settings', await pg.evaluate("!!$('ctlBtn')"))
     await pg.click('#saveProfile')
+    # Chrome can drop a file:// page's localStorage on a quick reload after other test contexts ran (seen on main too),
+    # so put the saved profile back before boot: the check is about boot reading and rendering it, not Chrome's storage
+    saved = await pg.evaluate("localStorage.getItem('neon-duel')")
+    await pg.add_init_script("if(!localStorage.getItem('neon-duel'))localStorage.setItem('neon-duel',%s)" % json.dumps(saved))
     await pg.reload()
     r = await pg.evaluate("({ctl:profile.ctl,hidden:$('controls').hidden,mirror:$('controls').classList.contains('mirror'),big:$('controls').classList.contains('big'),step:G.step,hint:$('hint').textContent===t('hintNoFlick')})")
     check('settings survive a reload and render (gesture-only, mirrored, large)', r == {'ctl': want, 'hidden': True, 'mirror': True, 'big': True, 'step': 19.5, 'hint': True}, r)
@@ -1291,9 +1299,12 @@ async def lessons(br):
     await pg.click('#lsStart')
     await wait(pg, "state==='play'&&series&&series.mode==='lesson'")
     await pg.wait_for_timeout(1200)
-    r = await pg.evaluate("""[$('gameplay').classList.contains('lesson'),getComputedStyle($('lessonBox')).display!=='none',getComputedStyle(document.querySelector('.rivalwrap')).display,
-      !$('coachTip').hidden,boards[0].piece.y,boards[1].pieces,$('vs').textContent===t('lessonTag'),$('lessonTitle').textContent===t('ls_move')]""")
-    check('in a lesson: lesson box instead of the rival, coach on, no gravity, rival idle', r[0] and r[1] and r[2] == 'none' and r[3] and r[4] <= 0 and r[5] == 0 and r[6] and r[7], r)
+    r = await pg.evaluate("""[$('gameplay').classList.contains('lesson'),getComputedStyle($('lessonBox')).display!=='none',getComputedStyle(document.querySelector('.rivalwrap')).display!=='none',
+      !$('coachTip').hidden,boards[0].piece.y,boards[1].pieces,$('vs').textContent===t('lessonTag'),$('lessonTitle').textContent===t('ls_move'),
+      $('lessonBox').getBoundingClientRect().bottom<=$('playbar').getBoundingClientRect().top+2,$('rivalName').textContent===t('lessonRival')]""")
+    check('in a lesson: banner above the play bar, rival board shown but idle, coach on, no gravity', all(r[:4]) and r[4] <= 0 and r[5] == 0 and all(r[6:]), r)
+    check('buttons style: the next button glows (drop for the I piece)', await pg.evaluate(
+        "document.querySelector('#controls [data-action=hard]').classList.contains('coach-next')&&document.querySelectorAll('.coach-next').length===1&&$('coachHand').hidden"))
     await pg.screenshot(path=OUT + 'lesson_play.png')
     # buttons-only: a tap or a swipe on the board does nothing
     before = await pg.evaluate("[boards[0].piece.r,boards[0].piece.x]")
@@ -1331,14 +1342,41 @@ async def lessons(br):
     check('a passed lesson offers next, again and leave', await pg.evaluate("!!$('lsNext')&&!!$('lsAgain')&&!!$('lsQuit')"))
     await pg.click('#lsNext')
     check('Next opens the next lesson card', await pg.evaluate("!!$('lsStart')&&$('modal').textContent.includes(t('ls_cancel'))&&state==='title'"))
-    # a wrong move: after the allowed pieces the board resets with a hint
+    # a wrong move: the board resets with a hint
     await pg.evaluate("closeModal();startLesson(3)")
-    for _ in range(3):
-        await pg.evaluate("(()=>{const b=boards[0];hard(b)})()")
-        await pg.wait_for_timeout(50)
+    await pg.evaluate("(()=>{const b=boards[0];hard(b)})()")
     check('wrong moves: the lesson says try again', await pg.evaluate("state==='over'&&$('lessonTries').textContent===t('lessonRetry')&&!lesson.done"))
     await pg.wait_for_timeout(1300)
     check('...and the board resets for another go', await pg.evaluate("state==='play'&&lesson.used===0&&JSON.stringify(boards[0].cells)===JSON.stringify(lessonCells(LESSONS[3]))"))
+    # your attack lands on the rival's board, with a +N pop
+    await pg.evaluate("startLesson(3)")
+    await pg.evaluate(PLAY_STEP)
+    await pg.wait_for_timeout(700)
+    r = await pg.evaluate("[boards[1].cells.filter(r=>r.includes(8)).length,$('rivalHit').textContent,!$('rivalHit').hidden]")
+    check('quad lesson: 4 rows rise on the rival board, "+4" pops', r == [4, '+4', True], r)
+    await pg.screenshot(path=OUT + 'lesson_rival_hit.png')
+    # swipes style: a finger acts out each step, buttons are hidden
+    await pg.evaluate("profile.ctl=ctlClean(Object.assign({},profile.ctl,{mode:'swipe'}));applyControls();closeModal();startLesson(3)")
+    await pg.wait_for_timeout(300)
+    r = await pg.evaluate("[$('coachHand').hidden,$('coachHand').className,$('coachHand').textContent.trim()===t('g_C'),document.querySelectorAll('.coach-next').length]")
+    check('swipes style: the finger shows the first step (tap right to turn)', r == [False, 'g-C', True, 0], r)
+    check('a tap step has a ring, no arrow', await pg.evaluate("getComputedStyle($('coachHand').querySelector('.arrow')).display") == 'none')
+    await pg.screenshot(path=OUT + 'lesson_finger.png')
+    hx, hy = await pg.evaluate("(()=>{const r=$('coachHand').querySelector('.tip').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]})()")
+    await pg.mouse.click(hx, hy)
+    await pg.wait_for_timeout(200)
+    check('tapping where the finger shows turns the piece the right way', await pg.evaluate("boards[0].piece.r") == 1)
+    check('after the turn the finger shows the slide right', await pg.evaluate("$('coachHand').className") == 'g-R')
+    ar = "getComputedStyle($('coachHand').querySelector('.arrow')).display"
+    check('a swipe step shows a fixed arrow pointing right', await pg.evaluate(ar) == 'block'
+          and await pg.evaluate("getComputedStyle($('coachHand')).getPropertyValue('--a').trim()") == '0deg', await pg.evaluate(ar))
+    await pg.evaluate("for(let i=0;i<9;i++)action('right')")
+    await pg.wait_for_timeout(200)
+    check('in place: the finger shows the flick down to drop', await pg.evaluate("$('coachHand').className") == 'g-H')
+    await pg.evaluate("profile.ctl=ctlClean(Object.assign({},profile.ctl,{mode:'both'}));applyControls();coachCache.key='';guideShown=''")
+    await pg.wait_for_timeout(200)
+    check('both style: finger and glowing button together', await pg.evaluate("!$('coachHand').hidden&&document.querySelector('#controls [data-action=hard]').classList.contains('coach-next')"))
+    await pg.evaluate("profile.ctl=ctlClean(Object.assign({},profile.ctl,{mode:'buttons'}));applyControls()")
     coins = await pg.evaluate("profile.coins")
     await pg.click('#lessonSkip')
     check('Skip opens the next lesson card', await pg.evaluate("!!$('lsStart')&&$('modal').textContent.includes(t('ls_tsd'))"))

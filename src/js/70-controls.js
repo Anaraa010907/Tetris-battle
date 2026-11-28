@@ -41,7 +41,7 @@ function gEnd(e,cancel){
   const g=gest;if(!g||e.pointerId!==g.id)return;gest=null;
   if(cancel||g.dead||state!=='play'||boards[0].piece!==g.piece)return;
   const now=performance.now(),ty=(e.clientY-g.y0)/g.s,p0=g.pts.find(p=>now-p.t<=100)||g.pts[g.pts.length-1],vy=(e.clientY-p0.y)/g.s/Math.max(16,now-p0.t);
-  if(!g.axis&&now-g.t0<350){action('rotate');return}
+  if(!g.axis&&now-g.t0<350){const r=$('board').getBoundingClientRect();action(e.clientX<r.left+r.width/2?'ccw':'rotate');return}   // tap left of the board's middle ↺, right of it ↻
   if(profile.ctl.flick&&g.axis==='v'&&ty>=G.flickMin&&vy>=G.flick){action('hard');return}
   if(g.axis==='v'&&ty<=-G.up)action('hold');
 }

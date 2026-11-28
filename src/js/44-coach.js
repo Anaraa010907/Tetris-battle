@@ -260,6 +260,7 @@ function coachCurrent(){
 // Called from render(): the tip above the board and the hold button hint
 function coachFrame(plan){
   const tip=$('coachTip');
+  lessonGuide(plan);                                         // lessons: glowing button and finger (45-lessons.js)
   if(!plan){if(!tip.hidden)tip.hidden=true;$('holdBtn').classList.remove('coach-hold');return}
   const html='<b>'+esc(t('coachBadge'))+'</b> '+esc(plan.label||t('coachPlace'))+'<span>'+esc(coachKeys(plan))+'</span>';
   if(coachCache.tip!==html){coachCache.tip=html;tip.innerHTML=html}
