@@ -11,16 +11,16 @@
 // one, the rest are the queue. pick(e): a lock the coach should point at; goal(e): the lock that passes.
 // Every board keeps a bottom row with a gap that is not cleared, so no lesson turns into an all clear by accident.
 const LESSONS=[
-  {id:'move',  rows:['xxx....xxx','xx.xxxxxxx'],pieces:'IOTLJSZ',max:3,pick:e=>e.n>=1,goal:e=>e.n>=1},
-  {id:'rotate',rows:['xxx...xxxx','xxxx.xxxxx','xxxxxxx.xx'],pieces:'TOILJSZ',max:3,pick:e=>e.n>=2,goal:e=>e.n>=2},
-  {id:'hold',  rows:['xxxxxxxxx.','xxxxxxxxx.','xxxxx.xxxx'],pieces:'SIOTLJZ',max:3,pick:e=>e.n>=2,goal:(e,s)=>s.held&&e.n>=2},
-  {id:'quad',  rows:['xxxxxxxxx.','xxxxxxxxx.','xxxxxxxxx.','xxxxxxxxx.','xxxxx.xxxx'],pieces:'IOTLJSZ',max:3,pick:e=>e.n===4,goal:e=>e.n===4},
-  {id:'tsd',   rows:['...x......','xxx...xxxx','xxxx.xxxxx','xxxxxxx.xx'],pieces:'TOILJSZ',max:3,pick:e=>e.spin===2&&e.n===2,goal:e=>e.spin===2&&e.n===2},
-  {id:'tst',   rows:['...xx.....','....x.....','xxx.xxxxxx','xx..xxxxxx','xxx.xxxxxx','xxxxxxx.xx'],pieces:'TOILJSZ',max:3,pick:e=>e.spin===2&&e.n===3,goal:e=>e.spin===2&&e.n===3},
-  {id:'combo', rows:['xxxxxxxx..','xxxxxxxx..','xxxxxxxx..','xxxxxxxx..','xxxxxxxx..','xxxxxxxx..','x.xxxxxxxx'],pieces:'OOOIJLT',max:5,pick:e=>e.n>=2,goal:e=>e.combo>=2},
-  {id:'b2b',   rows:Array(8).fill('xxxxxxxxx.').concat('xxxxx.xxxx'),pieces:'IIOTLJS',max:4,pick:e=>e.n===4,goal:e=>e.n===4&&e.b2b>=1},
-  {id:'pc',    rows:['xxxxxxxx..','xxxxxxxx..'],pieces:'OITLJSZ',max:2,pick:e=>e.pc,goal:e=>e.pc},
-  {id:'cancel',rows:['xxxxxxxxx.','xxxxxxxxx.','xxxxxxxxx.','xxxxxxxxx.','xxxxx.xxxx'],pieces:'IOTLJSZ',max:3,garbage:4,pick:e=>e.n===4,goal:e=>e.n===4&&pendingRows(boards[0],false)===0}];
+  {id:'move',  rows:['xxx....xxx','xx.xxxxxxx'],pieces:'IOTLJSZ',max:1,pick:e=>e.n>=1,goal:e=>e.n>=1},
+  {id:'rotate',rows:['xxx...xxxx','xxxx.xxxxx','xxxxxxx.xx'],pieces:'TOILJSZ',max:1,pick:e=>e.n>=2,goal:e=>e.n>=2},
+  {id:'hold',  rows:['xxxxxxxxx.','xxxxxxxxx.','xxxxx.xxxx'],pieces:'SIOTLJZ',max:1,pick:e=>e.n>=2,goal:(e,s)=>s.held&&e.n>=2},
+  {id:'quad',  rows:['xxxxxxxxx.','xxxxxxxxx.','xxxxxxxxx.','xxxxxxxxx.','xxxxx.xxxx'],pieces:'IOTLJSZ',max:1,pick:e=>e.n===4,goal:e=>e.n===4},
+  {id:'tsd',   rows:['...x......','xxx...xxxx','xxxx.xxxxx','xxxxxxx.xx'],pieces:'TOILJSZ',max:1,pick:e=>e.spin===2&&e.n===2,goal:e=>e.spin===2&&e.n===2},
+  {id:'tst',   rows:['...xx.....','....x.....','xxx.xxxxxx','xx..xxxxxx','xxx.xxxxxx','xxxxxxx.xx'],pieces:'TOILJSZ',max:1,pick:e=>e.spin===2&&e.n===3,goal:e=>e.spin===2&&e.n===3},
+  {id:'combo', rows:['xxxxxxxx..','xxxxxxxx..','xxxxxxxx..','xxxxxxxx..','xxxxxxxx..','xxxxxxxx..','x.xxxxxxxx'],pieces:'OOOIJLT',max:3,pick:e=>e.n>=2,goal:e=>e.combo>=2},
+  {id:'b2b',   rows:Array(8).fill('xxxxxxxxx.').concat('xxxxx.xxxx'),pieces:'IIOTLJS',max:2,pick:e=>e.n===4,goal:e=>e.n===4&&e.b2b>=1},
+  {id:'pc',    rows:['xxxxxxxx..','xxxxxxxx..'],pieces:'OITLJSZ',max:1,pick:e=>e.pc,goal:e=>e.pc},
+  {id:'cancel',rows:['xxxxxxxxx.','xxxxxxxxx.','xxxxxxxxx.','xxxxxxxxx.','xxxxx.xxxx'],pieces:'IOTLJSZ',max:1,garbage:4,pick:e=>e.n===4,goal:e=>e.n===4&&pendingRows(boards[0],false)===0}];
 const PIECE_CH='IOTSZJL';
 let lesson=null;                                   // {i, used, held, done} while a lesson is on
 const lessonsDone=()=>{try{const v=JSON.parse(localStorage.getItem('kb-lessons')||'[]');return Array.isArray(v)?v.filter(x=>LESSONS.some(L=>L.id===x)):[]}catch(e){return []}};
@@ -57,6 +57,49 @@ function lessonPlan(b,L,state){
 }
 const lessonOn=()=>!!lesson&&!!series&&series.mode==='lesson';
 
+/* ---------- what the lesson shows while you play ---------- */
+// The rival does not move in a lesson, so what you send rises on its board at once (after the orb lands),
+// with a "+N" pop: you see your attack hit.
+function rivalTakes(){
+  const r=boards[1];if(!r)return;
+  const rows=r.garbage.reduce((s,g)=>s+g.rows,0);if(!rows)return;
+  const list=r.garbage.splice(0);
+  setTimeout(()=>{
+    if(!lessonOn())return;
+    let top=r.cells.findIndex(row=>row.some(v=>v));if(top<0)top=H;
+    if(top-rows<3)r.cells=Array.from({length:H},emptyRow);       // keep the dummy rival alive
+    for(const g of list)for(let i=0;i<g.rows;i++){r.cells.shift();const row=Array(W).fill(8);row[g.hole]=0;r.cells.push(row)}
+    const pop=$('rivalHit');pop.textContent='+'+rows;pop.hidden=false;pop.className='';void pop.offsetWidth;pop.className='show';
+    clearTimeout(rivalTakes.t);rivalTakes.t=setTimeout(()=>{pop.hidden=true},1400);
+  },450);
+}
+// The next move of the coach's plan, shown two ways: the matching on-screen button glows (buttons and both
+// styles), and a finger on the board acts out the swipe or tap (swipes and both styles).
+const GUIDE_BTN={L:'left',R:'right',C:'rotate',A:'ccw',D:'soft',H:'hard'};
+function guideStep(plan){
+  if(!plan)return '';
+  if(plan.hold)return 'hold';
+  const mv=plan.moves;
+  if(!mv.length||(mv.length===1&&mv[0]==='D'))return 'H';           // only the drop is left: that is the hard drop
+  return mv[0];
+}
+let guideShown='';
+function lessonGuide(plan){
+  const step=lessonOn()&&state==='play'?guideStep(plan):'',mode=profile.ctl.mode,b=boards[0];
+  const key=step+'|'+mode+'|'+(b&&b.piece?b.piece.x+','+b.piece.r:'');
+  if(key===guideShown)return;
+  guideShown=key;
+  document.querySelectorAll('#controls .coach-next,#holdBtn.coach-next').forEach(e=>e.classList.remove('coach-next'));
+  const hand=$('coachHand');
+  if(!step){hand.hidden=true;return}
+  if(mode!=='swipe'){const el=step==='hold'?$('holdBtn'):document.querySelector('#controls [data-action='+GUIDE_BTN[step]+']');if(el)el.classList.add('coach-next')}
+  if(mode==='buttons'){hand.hidden=true;return}
+  // where the finger acts: over the piece for slides and drops, on the screen side for taps
+  const p=b.piece,w=p.m[0].length,cx=step==='C'?210:step==='A'?70:Math.max(40,Math.min(240,(p.x+w/2)*28));
+  hand.style.left=cx+'px';hand.style.top=(step==='hold'?300:step==='H'||step==='D'?150:200)+'px';
+  hand.className='g-'+step;hand.querySelector('span').textContent=t('g_'+step);hand.hidden=false;
+}
+
 /* ---------- running a lesson ---------- */
 function startLesson(i){
   const L=LESSONS[i];if(!L)return;
@@ -70,11 +113,13 @@ function startLesson(i){
   $('lessonTitle').textContent=t('ls_'+L.id);
   $('lessonGoal').textContent=t('ls_'+L.id+'_goal');
   $('lessonTries').textContent='';
+  $('rivalName').textContent=t('lessonRival');$('rivalHit').hidden=true;
 }
 // lock() calls this after every lock in a lesson, with what the lock did
 function lessonLock(e){
   const L=LESSONS[lesson.i],b=boards[0];
   lesson.used++;
+  rivalTakes();
   if(b.hold>=0)lesson.held=true;
   if(L.goal(e,lesson)){
     lesson.done=true;state='over';lessonMark(L.id);
@@ -84,7 +129,7 @@ function lessonLock(e){
   if(lesson.used>=L.max||b.dead){
     state='over';showAction(t('lessonAgain'),t('ls_'+L.id+'_goal'),'');
     $('lessonTries').textContent=t('lessonRetry');
-    setTimeout(()=>{if(!lessonOn())return;lessonBoard(boards[0],L);lesson.used=0;lesson.held=false;coachCache.key='';state='play'},1100);
+    setTimeout(()=>{if(!lessonOn())return;lessonBoard(boards[0],L);lesson.used=0;lesson.held=false;coachCache.key='';$('lessonTries').textContent='';state='play'},1100);
   }
 }
 function lessonWin(){
