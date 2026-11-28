@@ -14,7 +14,7 @@ function lsSet(k,v){try{if(v===null)localStorage.removeItem(k);else localStorage
 const isAdmin=()=>lsGet(ADMIN_KEY)==='1';
 const coachWanted=()=>isAdmin()&&lsGet(COACH_KEY)!=='0';
 // practice games only: the coach would be an unfair helper against a person or in a rated game
-const coachOn=()=>coachWanted()&&!!series&&series.mode==='practice'&&boards.length>0;
+const coachOn=()=>!!series&&boards.length>0&&((series.mode==='practice'&&coachWanted())||series.mode==='lesson');   // lessons always teach with it
 
 // Small SHA-256 (works without crypto.subtle, which a file:// WebView may not offer)
 function sha256hex(str){
@@ -254,7 +254,7 @@ function coachCurrent(){
       if(ok)plan.moves=ok.moves;else plan=null;
     }
   }
-  if(!plan){plan=coachPlan(b);coachCache={key,plan,at:p.r+','+p.x+','+p.y}}
+  if(!plan){plan=(lessonOn()&&lessonPlan(b,LESSONS[lesson.i],lesson))||coachPlan(b);coachCache={key,plan,at:p.r+','+p.x+','+p.y}}
   return plan;
 }
 // Called from render(): the tip above the board and the hold button hint

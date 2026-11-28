@@ -143,6 +143,7 @@ function lock(b){
   }
   fxLock(b,fx,spin,pc,atk);
   spawn(b);
+  if(me&&lessonOn()){lessonLock({n,spin,pc,atk,combo:b.combo,b2b:b.b2b});return}   // lessons check their goal (45-lessons.js)
   if(b.dead)finishRound(b);
   else if(me&&isOnline())Net.sendState();
 }

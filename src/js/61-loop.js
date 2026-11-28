@@ -7,13 +7,13 @@ function step(dt){
   for(const v of boards){v.time+=dt;v.slow=Math.max(0,v.slow-dt);for(const g of v.garbage)g.delay-=dt}
   const b=boards[0];
   // gravity starts gentle and speeds up every 20 seconds
-  const fall=fallTime(b);
-  b.fall+=dt;
+  const fall=fallTime(b),calm=lessonOn();          // lessons: no gravity, no rival (45-lessons.js)
+  if(!calm)b.fall+=dt;
   if(b.fall>=fall){b.fall-=fall;if(!hit(b,b.piece.m,b.piece.x,b.piece.y+1))move(b,0,1)}
   if(hit(b,b.piece.m,b.piece.x,b.piece.y+1)){b.grounded+=dt;if(b.grounded>=LOCK_DELAY)lock(b)}
   else b.grounded=0;
   if(state!=='play')return;
-  if(!isOnline()){aiClock+=dt;if(aiClock>=aiInterval()){aiClock=0;aiMove()}}
+  if(!isOnline()&&!calm){aiClock+=dt;if(aiClock>=aiInterval()){aiClock=0;aiMove()}}
   flashTime=Math.max(0,flashTime-dt);
 }
 let raf;

@@ -19,10 +19,11 @@ $('rematch').onclick=()=>series&&series.mode==='practice'?startPractice():series
 $('home').onclick=leaveMatch;
 $('language').onclick=()=>{profile.lang=profile.lang==='mn'?'en':'mn';save();translate()};
 $('sound').onclick=()=>{profile.sound=!profile.sound;save();$('sound').classList.toggle('off',!profile.sound);unlockAudio()};
-$('tutorial').onclick=()=>tutorial(0);
-function tutorial(i){
-  modal('<span class="eyebrow">'+(i+1)+' / 3</span><h2>'+t('t'+i)+'</h2>'+tutorialArt(i)+'<p>'+t('d'+i)+'</p><button class="primary wide" id="tNext">'+t(i===2?'done':'continue')+'</button>');
-  $('tNext').onclick=()=>i===2?closeModal():tutorial(i+1);
+$('tutorial').onclick=()=>helpMenu();                        // Help: lessons, attack table, basics (45-lessons.js)
+function tutorial(i,back){
+  const d=i===0&&profile.ctl.mode!=='swipe'?(profile.ctl.mode==='buttons'?'d0Btn':'d0Both'):'d'+i;
+  modal('<span class="eyebrow">'+(i+1)+' / 3</span><h2>'+t('t'+i)+'</h2>'+tutorialArt(i)+'<p>'+t(d)+'</p><button class="primary wide" id="tNext">'+t(i===2?'done':'continue')+'</button>');
+  $('tNext').onclick=()=>i===2?(back||closeModal)():tutorial(i+1,back);
 }
 function info(title,body){modal('<h2>'+t(title)+'</h2><p>'+t(body)+'</p><button class="wide" id="infoDone">'+t('done')+'</button>');$('infoDone').onclick=closeModal}
 function settings(){
@@ -47,6 +48,7 @@ function settings(){
     }else profile.name=name;
     save();profileView();closeModal();
   };
+  lessonSettings(settings);                                  // control style and Help (45-lessons.js)
   adminSettings(settings);                                   // admin sign-in and the coach switch (44-coach.js)
 }
 $('settings').onclick=settings;
@@ -99,6 +101,8 @@ audio.setMuted(!profile.sound);
 $('sound').classList.toggle('off',!profile.sound);
 $('loading').hidden=true;
 window.MableBoot?.ready();
+// first run: choose a control style, then the lessons are offered (45-lessons.js)
+if(!onboarded()&&!location.hash.includes('mable-surface=preview'))ctlChooser(null,true);
 last=performance.now();
 raf=requestAnimationFrame(frame);
 window.onAndroidBack=()=>{
