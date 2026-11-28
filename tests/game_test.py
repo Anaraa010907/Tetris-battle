@@ -2,7 +2,7 @@
 """Browser tests for the built index.html (rules, touch controls, game flows, the offline and cloud paths).
 
     python3 tests/game_test.py                 all groups
-    python3 tests/game_test.py rules flows     only the named groups: rules, touch, flows, cloud, controls, friends, look, store, coach
+    python3 tests/game_test.py rules flows     only the named groups: rules, touch, flows, cloud, controls, friends, look, store, coach, lessons
 
 Environment: CHROME (browser binary, default: Playwright's Chromium), TEST_OUT (screenshot folder).
 Exit code 1 when a check fails or the page throws. Checks read state through the game's own globals
@@ -15,7 +15,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PAGE = os.path.join(ROOT, 'index.html')
 OUT = os.path.join(os.environ.get('TEST_OUT') or tempfile.mkdtemp(prefix='neon-test-'), '')
 os.makedirs(OUT, exist_ok=True)
-GROUPS = [g for g in sys.argv[1:] if not g.startswith('-')] or ['rules', 'touch', 'flows', 'cloud', 'controls', 'friends', 'look', 'store', 'coach']
+GROUPS = [g for g in sys.argv[1:] if not g.startswith('-')] or ['rules', 'touch', 'flows', 'cloud', 'controls', 'friends', 'look', 'store', 'coach', 'lessons']
 R, ERRS = {}, []
 
 
@@ -24,8 +24,10 @@ def check(name, ok, info=''):
     print(('  ok   ' if ok else '  FAIL ') + name + ('' if ok else '  -> ' + json.dumps(info, ensure_ascii=False, default=str)[:400]), flush=True)
 
 
-async def new_page(browser, touch=False, store=None, route=None):
+async def new_page(browser, touch=False, store=None, route=None, first_run=False):
     ctx = await browser.new_context(viewport={'width': 393, 'height': 852}, device_scale_factor=2, has_touch=touch, is_mobile=touch)
+    if not first_run:
+        await ctx.add_init_script("localStorage.setItem('kb-onboarded','1')")   # skip the first-run control chooser
     if route:
         await ctx.route('https://test.supabase.co/**', route)
     pg = await ctx.new_page()
@@ -258,9 +260,13 @@ async def flows(br):
     r = await pg.evaluate("({rank:profile.rank,wins:profile.wins,coins:profile.coins,theme:profile.theme})")
     check('delete profile resets progress', r == {'rank': 1000, 'wins': 0, 'coins': 0, 'theme': 0}, r)
     await pg.click('#tutorial')
+    check('the Help button opens Help with the lessons', await pg.evaluate("document.querySelectorAll('[data-ls]').length===LESSONS.length&&!!$('hBasics')"))
+    await pg.click('#hBasics')
     for _ in range(3):
         await pg.click('#tNext')
-    check('tutorial opens and closes', await pg.evaluate("$('modal').hidden"))
+    check('the basics pages lead back to Help', await pg.evaluate("!$('modal').hidden&&!!$('hBack')"))
+    await pg.click('#hBack')
+    check('Help closes', await pg.evaluate("$('modal').hidden"))
     await ctx.close()
 
 
@@ -429,10 +435,10 @@ async def controls(br):
     await pg.reload()
     r = await pg.evaluate("profile.ctl")
     check('invalid saved control settings fall back to the defaults', r == {'das': 170, 'arr': 50, 'sdf': 20, 'sens': 'normal', 'flick': True,
-                                                                            'buttons': True, 'mirror': False, 'size': 'normal'}, r)
+                                                                            'mode': 'both', 'buttons': True, 'gestures': True, 'mirror': False, 'size': 'normal'}, r)
     r = await pg.evaluate("ctlClean({das:120,arr:0,sdf:0,sens:'high',mirror:true,size:'large',buttons:false,flick:false,extra:1})")
-    check('valid control settings are kept, unknown keys dropped', r == {'das': 120, 'arr': 0, 'sdf': 0, 'sens': 'high', 'flick': False,
-                                                                        'buttons': False, 'mirror': True, 'size': 'large'}, r)
+    check('valid control settings are kept, unknown keys dropped (old hidden buttons = swipes only)', r == {'das': 120, 'arr': 0, 'sdf': 0, 'sens': 'high', 'flick': False,
+                                                                        'mode': 'swipe', 'buttons': False, 'gestures': True, 'mirror': True, 'size': 'large'}, r)
     check('existing players keep the button layout and gestures', await pg.evaluate(
         "!$('controls').hidden&&!$('controls').classList.contains('mirror')&&!$('controls').classList.contains('big')&&G.step===26&&G.row===28&&$('hint').dataset.t==='hint'"))
     # the game clock is driven by hand from here: no animation frames, gravity and the AI stopped
@@ -512,11 +518,11 @@ async def controls(br):
     check('controls dialog opens from settings', await pg.evaluate("!!$('dasIn')&&!!$('arrIn')"))
     await pg.fill('#dasIn', '120'); await pg.fill('#arrIn', '0')
     check('sliders show their value', await pg.evaluate("[$('dasVal').textContent,$('arrVal').textContent.startsWith('0')]") == ['120 ms', True])
-    for sel in ('.cseg[data-key=sdf] [data-v="0"]', '.cseg[data-key=sens] [data-v=high]', '[data-tog=flick]', '[data-tog=buttons]',
+    for sel in ('.cseg[data-key=sdf] [data-v="0"]', '.cseg[data-key=sens] [data-v=high]', '[data-tog=flick]', '.cseg[data-key=mode] [data-v=swipe]',
                 '[data-tog=mirror]', '.cseg[data-key=size] [data-v=large]'):
         await pg.click(sel)
     await pg.screenshot(path=OUT + 'controls_dialog.png')
-    want = {'das': 120, 'arr': 0, 'sdf': 0, 'sens': 'high', 'flick': False, 'buttons': False, 'mirror': True, 'size': 'large'}
+    want = {'das': 120, 'arr': 0, 'sdf': 0, 'sens': 'high', 'flick': False, 'mode': 'swipe', 'buttons': False, 'gestures': True, 'mirror': True, 'size': 'large'}
     check('dialog changes are saved', await pg.evaluate("JSON.parse(localStorage.getItem('neon-duel')).ctl") == want)
     check('and applied at once', await pg.evaluate("$('controls').hidden&&G.step===26*.75&&$('hint').dataset.t==='hintNoFlick'"))
     await pg.click('#ctlDone')
@@ -525,7 +531,7 @@ async def controls(br):
     await pg.reload()
     r = await pg.evaluate("({ctl:profile.ctl,hidden:$('controls').hidden,mirror:$('controls').classList.contains('mirror'),big:$('controls').classList.contains('big'),step:G.step,hint:$('hint').textContent===t('hintNoFlick')})")
     check('settings survive a reload and render (gesture-only, mirrored, large)', r == {'ctl': want, 'hidden': True, 'mirror': True, 'big': True, 'step': 19.5, 'hint': True}, r)
-    await pg.evaluate("profile.ctl.buttons=true;save();applyControls();profile.fmt='single';startPractice()")
+    await pg.evaluate("profile.ctl=ctlClean(Object.assign({},profile.ctl,{mode:'both'}));save();applyControls();profile.fmt='single';startPractice()")
     await pg.wait_for_timeout(200)
     r = await pg.evaluate("""(()=>{const q=a=>document.querySelector('#controls [data-action='+a+']').getBoundingClientRect(),h=$('hint').getBoundingClientRect();
       return {mirror:q('hard').left<q('soft').left&&q('soft').left<q('left').left&&q('left').left<q('right').left,big:q('left').height,
@@ -810,7 +816,7 @@ async def look(br):
     await pg.click('#streak'); await pg.wait_for_timeout(200)
     check('streak chip opens the profile with the daily reward', await pg.evaluate("!!$('claimDaily')&&document.querySelectorAll('.sdots i.on').length===3"))
     await pg.evaluate("closeModal()")
-    await pg.click('#tutorial'); await pg.wait_for_timeout(100)
+    await pg.click('#tutorial'); await pg.click('#hBasics'); await pg.wait_for_timeout(100)
     r = await pg.evaluate("(()=>{const c=$('tutArt'),d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;let n=0;for(let i=3;i<d.length;i+=16)n+=d[i]>0;return n})()")
     check('tutorial steps show a picture drawn with the skin', r > 2000, r)
     await pg.evaluate("closeModal()")
@@ -841,6 +847,7 @@ async def look(br):
     await ctx.close()
     # reduced motion: no shake, no flying orbs, fewer sparks
     ctx = await br.new_context(viewport={'width': 393, 'height': 852}, device_scale_factor=2, reduced_motion='reduce')
+    await ctx.add_init_script("localStorage.setItem('kb-onboarded','1')")
     pg = await ctx.new_page(); pg.on('pageerror', lambda e: ERRS.append('PAGEERROR ' + str(e)))
     await pg.goto('file://' + PAGE)
     await pg.evaluate("profile.fmt='single';startPractice()"); await pg.evaluate(FREEZE)
@@ -1258,6 +1265,122 @@ async def coach(br):
     await pg.fill('#adminCode', 'Admin010907')
     await pg.click('#adminGo')
     check('5 wrong codes lock the sign-in for a minute', await pg.evaluate("!isAdmin()&&$('adminMsg').textContent===t('adminWait')"))
+    await ctx.close()
+
+# ====================================================================== lessons (first run, tutorial, control style)
+# Plays the current lesson step by following the plan the coach shows for it, through the real move code.
+PLAY_STEP = """(()=>{coachCache.key='';const p=coachCurrent();if(!p)return 'noplan';const ok=(%s)(p);hard(boards[0]);return ok})()""" % FOLLOW
+
+
+async def lessons(br):
+    print('lessons', flush=True)
+    ctx, pg = await new_page(br, first_run=True)
+    await pg.goto('file://' + PAGE)
+    await pg.wait_for_timeout(300)
+    check('first run: the control style chooser opens by itself', await pg.evaluate("!$('modal').hidden&&document.querySelectorAll('[data-mode]').length===3&&state==='title'"))
+    await pg.screenshot(path=OUT + 'first_run_chooser.png')
+    await pg.click('[data-mode=buttons]')
+    r = await pg.evaluate("[profile.ctl.mode,profile.ctl.buttons,profile.ctl.gestures,$('controls').hidden,localStorage.getItem('kb-onboarded'),JSON.parse(localStorage.getItem('neon-duel')).ctl.mode,$('hint').dataset.t]")
+    check('picking Buttons: buttons on, swipes off, saved, not asked again', r == ['buttons', True, False, False, '1', 'buttons', 'hintBtn'], r)
+    check('then the lessons are offered', await pg.evaluate("!!$('wlStart')&&!!$('wlLater')"))
+    await pg.click('#wlStart')
+    r = await pg.evaluate("(()=>{const c=$('lsArt');if(!c)return -1;const d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;let n=0;for(let i=3;i<d.length;i+=16)n+=d[i]>0;return n})()")
+    check('lesson 1 card: a picture of the board with the target', r > 500, r)
+    check('the card explains the buttons way (style-aware)', await pg.evaluate("$('modal').textContent.includes(t('ls_move_how_btn'))&&!$('modal').textContent.includes(t('ls_move_how_swipe'))"))
+    await pg.screenshot(path=OUT + 'lesson_intro.png')
+    await pg.click('#lsStart')
+    await wait(pg, "state==='play'&&series&&series.mode==='lesson'")
+    await pg.wait_for_timeout(1200)
+    r = await pg.evaluate("""[$('gameplay').classList.contains('lesson'),getComputedStyle($('lessonBox')).display!=='none',getComputedStyle(document.querySelector('.rivalwrap')).display,
+      !$('coachTip').hidden,boards[0].piece.y,boards[1].pieces,$('vs').textContent===t('lessonTag'),$('lessonTitle').textContent===t('ls_move')]""")
+    check('in a lesson: lesson box instead of the rival, coach on, no gravity, rival idle', r[0] and r[1] and r[2] == 'none' and r[3] and r[4] <= 0 and r[5] == 0 and r[6] and r[7], r)
+    await pg.screenshot(path=OUT + 'lesson_play.png')
+    # buttons-only: a tap or a swipe on the board does nothing
+    before = await pg.evaluate("[boards[0].piece.r,boards[0].piece.x]")
+    box = await pg.evaluate("(()=>{const r=$('board').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]})()")
+    await pg.mouse.click(box[0], box[1])
+    await pg.mouse.move(box[0], box[1]); await pg.mouse.down(); await pg.mouse.move(box[0] + 120, box[1], steps=6); await pg.mouse.up()
+    check('buttons-only style: taps and swipes on the board are ignored', await pg.evaluate("[boards[0].piece.r,boards[0].piece.x]") == before)
+    # play every lesson by following the coach
+    results = {}
+    for i in range(10):
+        await pg.evaluate("closeModal();startLesson(%d)" % i)
+        lid = await pg.evaluate("LESSONS[%d].id" % i)
+        steps = []
+        for _ in range(6):
+            steps.append(await pg.evaluate(PLAY_STEP))
+            if await pg.evaluate("lesson.done"):
+                break
+        results[lid] = (await pg.evaluate("lesson.done"), steps)
+    bad = {k: v for k, v in results.items() if not v[0] or False in v[1] or 'noplan' in v[1]}
+    check('all 10 lessons pass by following the coach (paths exact)', not bad, bad or list(results))
+    check('lessons are saved as done', await pg.evaluate("lessonsDone().length===10"))
+    r = await pg.evaluate("""LESSONS.filter(L=>L.id!=='pc').map(L=>{const b=makeBoard(1);lessonBoard(b,L);const p=lessonPlan(b,L,{held:false});return p&&p.pc?L.id:''}).filter(Boolean)""")
+    check('only the ALL CLEAR lesson clears the whole board', r == [], r)
+    await pg.wait_for_timeout(1200)
+    check('the last lesson ends with the attack table and play buttons', await pg.evaluate("!!$('lsTable')&&!!$('lsPlay')&&state==='pause'"))
+    await pg.screenshot(path=OUT + 'lesson_done.png')
+    # the T-spin double lesson really sends 4, the all clear 11
+    await pg.evaluate("closeModal();startLesson(4)")
+    await pg.evaluate(PLAY_STEP)
+    check('T-spin double lesson: 2 lines, 4 sent', await pg.evaluate("[boards[0].lines,boards[0].attack]") == [2, 4])
+    await pg.evaluate("startLesson(8)")
+    await pg.evaluate(PLAY_STEP)
+    check('all clear lesson: 11 sent', await pg.evaluate("boards[0].attack") == 11)
+    await pg.wait_for_timeout(1200)
+    check('a passed lesson offers next, again and leave', await pg.evaluate("!!$('lsNext')&&!!$('lsAgain')&&!!$('lsQuit')"))
+    await pg.click('#lsNext')
+    check('Next opens the next lesson card', await pg.evaluate("!!$('lsStart')&&$('modal').textContent.includes(t('ls_cancel'))&&state==='title'"))
+    # a wrong move: after the allowed pieces the board resets with a hint
+    await pg.evaluate("closeModal();startLesson(3)")
+    for _ in range(3):
+        await pg.evaluate("(()=>{const b=boards[0];hard(b)})()")
+        await pg.wait_for_timeout(50)
+    check('wrong moves: the lesson says try again', await pg.evaluate("state==='over'&&$('lessonTries').textContent===t('lessonRetry')&&!lesson.done"))
+    await pg.wait_for_timeout(1300)
+    check('...and the board resets for another go', await pg.evaluate("state==='play'&&lesson.used===0&&JSON.stringify(boards[0].cells)===JSON.stringify(lessonCells(LESSONS[3]))"))
+    coins = await pg.evaluate("profile.coins")
+    await pg.click('#lessonSkip')
+    check('Skip opens the next lesson card', await pg.evaluate("!!$('lsStart')&&$('modal').textContent.includes(t('ls_tsd'))"))
+    await pg.evaluate("closeModal()")
+    check('lessons never pay coins or show results', await pg.evaluate("profile.coins") == coins and await pg.evaluate("$('result').hidden"))
+    # Help: lessons with ticks, attack table, basics, style
+    await pg.click('#tutorial')
+    check('Help lists the lessons with ticks', await pg.evaluate("document.querySelectorAll('.lslist .done').length===10"))
+    await pg.screenshot(path=OUT + 'help.png')
+    await pg.click('#hTable')
+    r = await pg.evaluate("[...document.querySelectorAll('table.atk td:last-child')].map(td=>td.textContent)")
+    check('attack table: single 0, double 1, triple 2, quad 4, TSS 2, TSD 4, TST 6, all clear +10', r[:4] == ['0', '1', '2', '4'] and r[5:8] == ['2', '4', '6'] and r[-1] == '+10', r)
+    await pg.screenshot(path=OUT + 'attack_table.png')
+    await pg.click('#atkDone')
+    check('Back from the table returns to Help', await pg.evaluate("!!$('hTable')"))
+    await pg.click('#hBack')
+    # Settings: control style and Help
+    await pg.click('#settings')
+    check('Settings has the control style and Help', await pg.evaluate("$('setMode').textContent.includes(t('mode_buttons'))&&!!$('setHelp')"))
+    await pg.click('#setMode')
+    check('the chooser marks the current style', await pg.evaluate("document.querySelector('.modecard.on').dataset.mode==='buttons'"))
+    await pg.click('[data-mode=swipe]')
+    r = await pg.evaluate("[profile.ctl.mode,$('controls').hidden,profile.ctl.gestures,!!$('setMode')]")
+    check('picking Swipes hides the buttons, turns swipes on, back in Settings', r == ['swipe', True, True, True], r)
+    await pg.click('#setMode'); await pg.click('[data-mode=both]')
+    check('Both: buttons and swipes', await pg.evaluate("[profile.ctl.mode,$('controls').hidden,profile.ctl.gestures]") == ['both', False, True])
+    await pg.click('#setHelp')
+    check('Help opens from Settings', await pg.evaluate("!!$('hTable')"))
+    await pg.click('#hBack')
+    check('...and goes back to Settings', await pg.evaluate("!!$('setMode')"))
+    await pg.evaluate("closeModal()")
+    await pg.reload()
+    await pg.wait_for_timeout(300)
+    check('after a reload: no first-run chooser, the style is kept', await pg.evaluate("$('modal').hidden&&profile.ctl.mode==='both'"))
+    await ctx.close()
+    # an older save with hidden buttons: first run still asks, and 'swipe' is preselected nowhere (fresh choice)
+    ctx, pg = await new_page(br, first_run=True, store={'name': 'Old', 'ctl': {'buttons': False}})
+    await pg.goto('file://' + PAGE)
+    await pg.wait_for_timeout(300)
+    check('older saves: hidden buttons become the Swipes style', await pg.evaluate("profile.ctl.mode==='swipe'&&$('controls').hidden"))
+    await pg.click('[data-mode=both]'); await pg.click('#wlLater')
+    check('Later closes the welcome without a lesson', await pg.evaluate("$('modal').hidden&&state==='title'&&profile.ctl.mode==='both'"))
     await ctx.close()
 
 

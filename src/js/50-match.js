@@ -1,6 +1,7 @@
 /* ---------- match flow ---------- */
 // series.mode: 'practice' = vs NOVA, coins only | 'bot' = ranked vs a labelled bot | 'online' = ranked vs a player
 // | 'friend' = vs a player by room code (52-friends): live like 'online', but no rating, record or coins
+// | 'lesson' = a tutorial lesson (45-lessons): no rival moves, no gravity, never reaches the result screen
 const isOnline=()=>!!series&&(series.mode==='online'||series.mode==='friend');
 const powersOn=()=>!!series&&series.mode==='practice'&&profile.powers;   // powers are a practice-only option
 function screen(id){$('title').inert=false;$('gameplay').inert=false;for(const s of ['title','gameplay','result','modal'])$(s).hidden=s!==id}
@@ -32,6 +33,7 @@ function startRound(){
   for(const b of boards)spawn(b);
   powers=[];earned=0;tick=0;aiClock=0;log=[];
   $('powers').hidden=!powersOn();
+  $('gameplay').classList.toggle('lesson',series.mode==='lesson');
   $('series').hidden=series.target<2;
   $('series').innerHTML='<b class="me">'+series.me+'</b> – <b class="foe">'+series.foe+'</b>';
   state='play';screen('gameplay');

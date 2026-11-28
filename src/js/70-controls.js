@@ -18,7 +18,7 @@ window.addEventListener('blur',()=>{releaseAll();if(state==='play'&&!isOnline())
 // step: finger travel (game px) per column / row. flick: speed (game px per ms) that counts as a fast swipe.
 // step and row are scaled by the touch sensitivity setting (72-controls-ui: applyControls).
 const G={step:26,row:28,tap:12,flick:.8,flickMin:40,up:50};
-function gIgnore(e){return state!=='play'||!$('modal').hidden||!!e.target.closest?.('button,input,label,a')||e.composedPath().some(n=>n.hasAttribute?.('data-mable-debug'))}
+function gIgnore(e){return state!=='play'||!profile.ctl.gestures||!$('modal').hidden||!!e.target.closest?.('button,input,label,a')||e.composedPath().some(n=>n.hasAttribute?.('data-mable-debug'))}
 $('root').addEventListener('pointerdown',e=>{
   if(gest||gIgnore(e)||(e.pointerType==='mouse'&&e.button!==0))return;
   const now=performance.now();

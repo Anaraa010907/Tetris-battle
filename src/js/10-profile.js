@@ -13,8 +13,11 @@ const AVATARS=['👑','◈','☾','⚡'];
 function ctlClean(v){
   v=v&&typeof v==='object'?v:{};
   const num=(x,lo,hi,d)=>Number.isFinite(x)&&x>=lo&&x<=hi?Math.round(x):d,bool=(x,d)=>typeof x==='boolean'?x:d,one=(x,list)=>list.includes(x)?x:list[0];
+  // mode: 'both' (buttons + swipes), 'buttons' (no swipes on the board) or 'swipe' (buttons hidden).
+  // Older saves only had buttons:false for hidden buttons, which is 'swipe'.
+  const mode=['both','buttons','swipe'].includes(v.mode)?v.mode:v.buttons===false?'swipe':'both';
   return {das:num(v.das,50,300,170),arr:num(v.arr,0,100,50),sdf:one(v.sdf,[20,5,10,0]),sens:one(v.sens,['normal','low','high']),
-    flick:bool(v.flick,true),buttons:bool(v.buttons,true),mirror:bool(v.mirror,false),size:one(v.size,['normal','large'])};
+    flick:bool(v.flick,true),mode,buttons:mode!=='swipe',gestures:mode!=='buttons',mirror:bool(v.mirror,false),size:one(v.size,['normal','large'])};
 }
 const freshProfile=keep=>Object.assign({name:'NOMAD',avatar:'👑',rank:1000,wins:0,losses:0,coins:0,streak:0,lastClaim:'',account:null,
   theme:0,owned:[0],diff:1,lang:'mn',sound:true,vibration:true,powers:false,fmt:'single',ctl:ctlClean()},keep||{});

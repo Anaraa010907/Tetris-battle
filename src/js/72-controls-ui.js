@@ -7,7 +7,7 @@ function applyControls(){
   el.hidden=!c.buttons;
   el.classList.toggle('mirror',c.mirror);
   el.classList.toggle('big',c.size==='large');
-  $('hint').dataset.t=c.flick?'hint':'hintNoFlick';
+  $('hint').dataset.t=c.mode==='buttons'?'hintBtn':c.flick?'hint':'hintNoFlick';
   $('hint').textContent=t($('hint').dataset.t);
 }
 function controlsDialog(back){
@@ -24,7 +24,8 @@ function controlsDialog(back){
     +'<span class="eyebrow">'+t('ctlTouch')+'</span><div class="crow"><b>'+t('sens')+'</b></div>'
     +seg('sens',[['low',t('sensLow')],['normal',t('sensNormal')],['high',t('sensHigh')]])+'<p class="muted small">'+t('sensNote')+'</p>'
     +tog('flick','flickSet',on(c.flick))
-    +'<span class="eyebrow">'+t('ctlLayout')+'</span>'+tog('buttons','btnShow',t(c.buttons?'shown':'hiddenWord'))+tog('mirror','leftHand',on(c.mirror))
+    +'<span class="eyebrow">'+t('ctlLayout')+'</span><div class="crow"><b>'+t('ctlMode')+'</b></div>'
+    +seg('mode',[['both',t('mode_both')],['buttons',t('mode_buttons')],['swipe',t('mode_swipe')]])+tog('mirror','leftHand',on(c.mirror))
     +'<div class="crow"><b>'+t('btnSize')+'</b></div>'+seg('size',[['normal',t('sizeNormal')],['large',t('sizeLarge')]])
     +'<p class="muted small">'+t('keysNote')+'</p>'
     +'<div class="row"><button style="flex:1" id="ctlReset">'+t('ctlReset')+'</button><button class="primary" style="flex:1" id="ctlDone">'+t('done')+'</button></div></div>');

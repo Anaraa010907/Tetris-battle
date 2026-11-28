@@ -135,6 +135,7 @@ class Player:
         self.ctx = await browser.new_context(viewport={'width': 393, 'height': 852}, device_scale_factor=2)
         await self.ctx.route('https://test.supabase.co/**', rest)
         await self.ctx.route_web_socket(re.compile(r'wss://test\.supabase\.co/.*'), ws_handler(deaf))
+        await self.ctx.add_init_script("localStorage.setItem('kb-onboarded','1')")   # skip the first-run control chooser
         self.pg = await self.ctx.new_page()
         self.pg.on('pageerror', lambda e: self.errs.append('%s PAGEERROR %s' % (self.name, e)))
         await self.pg.goto('file://' + TEST)
