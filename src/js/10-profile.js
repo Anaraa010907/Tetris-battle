@@ -19,8 +19,14 @@ function ctlClean(v){
   return {das:num(v.das,50,300,170),arr:num(v.arr,0,100,50),sdf:one(v.sdf,[20,5,10,0]),sens:one(v.sens,['normal','low','high']),
     flick:bool(v.flick,true),mode,buttons:mode!=='swipe',gestures:mode!=='buttons',mirror:bool(v.mirror,false),size:one(v.size,['normal','large'])};
 }
+// Sound levels 0..100 and the music that follows the fight (46-sound.js)
+function sndClean(v){
+  v=v&&typeof v==='object'?v:{};
+  const lv=(x,d)=>Number.isFinite(x)&&x>=0&&x<=100?Math.round(x/5)*5:d;
+  return {music:lv(v.music,70),sfx:lv(v.sfx,80),voice:lv(v.voice,90),adaptive:typeof v.adaptive==='boolean'?v.adaptive:true};
+}
 const freshProfile=keep=>Object.assign({name:'NOMAD',avatar:'👑',rank:1000,wins:0,losses:0,coins:0,streak:0,lastClaim:'',account:null,
-  theme:0,owned:[0],diff:1,lang:'mn',sound:true,vibration:true,powers:false,fmt:'single',ctl:ctlClean()},keep||{});
+  theme:0,owned:[0],diff:1,lang:'mn',sound:true,vibration:true,powers:false,fmt:'single',ctl:ctlClean(),snd:sndClean()},keep||{});
 let profile=freshProfile();
 try{
   const saved=JSON.parse(localStorage.getItem('neon-duel')||'{}');
@@ -39,6 +45,7 @@ try{
     if(Array.isArray(saved.owned))profile.owned=[0,...new Set(saved.owned.filter(v=>v===1||v===2))];
     if(profile.owned.includes(saved.theme))profile.theme=saved.theme;
     profile.ctl=ctlClean(saved.ctl);
+    profile.snd=sndClean(saved.snd);
   }
 }catch(e){}
 function save(){try{localStorage.setItem('neon-duel',JSON.stringify(profile))}catch(e){}}

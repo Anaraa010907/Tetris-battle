@@ -48,6 +48,7 @@ function settings(){
     }else profile.name=name;
     save();profileView();closeModal();
   };
+  soundSettings(settings);                                   // Sound: levels and adaptive music (46-sound.js)
   lessonSettings(settings);                                  // control style and Help (45-lessons.js)
   adminSettings(settings);                                   // admin sign-in and the coach switch (44-coach.js)
 }
@@ -63,7 +64,7 @@ function deleteDialog(back){
       catch(e){msgBox(errText(e),back);return}
       Cloud.clearSession();outbox=[];saveOutbox();
     }
-    profile=freshProfile({diff:profile.diff,lang:profile.lang,fmt:profile.fmt,powers:profile.powers,ctl:profile.ctl});
+    profile=freshProfile({diff:profile.diff,lang:profile.lang,fmt:profile.fmt,powers:profile.powers,ctl:profile.ctl,snd:profile.snd});
     save();translate();audio.setMuted(!profile.sound);$('sound').classList.toggle('off',!profile.sound);closeModal();
     if(cloud)sync(true);
   };

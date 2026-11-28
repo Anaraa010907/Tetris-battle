@@ -121,6 +121,7 @@ function lock(b){
   if(n>0){b.combo++;if(n===4||spin)b.b2b++;else b.b2b=-1}else b.combo=-1;
   const atk=attackFor(n,spin,b.b2b,b.combo,pc);
   b.lines+=n;b.garbageCleared+=gc;
+  const pendBefore=pendingRows(b,false);
   if(atk>0){
     b.attack+=atk;let rest=atk;
     while(rest>0&&b.garbage.length){const g=b.garbage[0],k=Math.min(g.rows,rest);g.rows-=k;rest-=k;if(!g.rows)b.garbage.shift()}
@@ -131,11 +132,12 @@ function lock(b){
       else{other.garbage.push({rows:rest,hole,delay:GARBAGE_DELAY});log.push({tick,type:'garbage',to:me?1:0,rows:rest})}
     }
   }
-  if(n===0){const before=pendingRows(b,true);dumpGarbage(b);fxRise(b,before-pendingRows(b,true));if(me&&before)vibrate()}
+  if(n===0){const before=pendingRows(b,true);dumpGarbage(b);fxRise(b,before-pendingRows(b,true));if(me&&before){vibrate();sfx('rise')}}
   if(me){
     sound(n?'clear':'lock');
     if(n){vibrate();flashTime=.18}
     announce(n,spin,b,pc,atk);
+    soundLock(n,spin,pc,atk,b.b2b,b.combo,atk>0?Math.min(atk,pendBefore):0);   // calls and notes (46-sound.js)
     if(powersOn()&&n){
       earned+=n;
       while(earned>=param('powerLines')){earned-=param('powerLines');if(powers.length<2)powers.push(Math.floor(rnd()*3))}

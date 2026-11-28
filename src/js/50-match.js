@@ -37,6 +37,7 @@ function startRound(){
   $('series').hidden=series.target<2;
   $('series').innerHTML='<b class="me">'+series.me+'</b> – <b class="foe">'+series.foe+'</b>';
   state='play';screen('gameplay');
+  if(series.mode!=='lesson')say('go');
   if(isOnline())Net.roundStart();
   window.mableTuningReady?.();unlockAudio();
 }
@@ -45,6 +46,7 @@ function startRound(){
 function freezeRound(win){
   const b=boards[0];
   state='over';heldAction='';audio.stopMusic();sound(win?'clear':'lock');vibrate();
+  if(!win)sfx('ko');say('game');
   series.pieces+=b.pieces;series.attack+=b.attack;series.gc+=b.garbageCleared;series.time+=b.time;
   $('gameover').innerHTML='<b>GAME!</b><div id="gdet"></div>';
   $('gameover').hidden=false;
@@ -98,11 +100,13 @@ function finishMatch(win){
       +chip(friend?'–':'+'+coins,'◈ '+t('coins'))+chip(fmtTime(s.time),t('timeLbl'))+chip(pps,'PPS')+chip(apm,'APM')+chip(vs,'VS');
     const ti=titleIdx(profile.rank),promo=!ranked||waiting?null:!wasPlaced&&placed()?['up','placedNow']:wasPlaced&&ti>oldTitle?['up','promoted']:wasPlaced&&ti<oldTitle?['down','demoted']:null;
     $('promo').hidden=!promo&&!capped;
+    if(promo&&promo[0]==='up')setTimeout(()=>say('rankup'),1200);
     if(promo){$('promo').className=promo[0];$('promo').innerHTML='<span>'+t(promo[1])+'</span>'+myBadge(34)+'<span>'+titleName(profile.rank)+'</span>'}
     else if(capped){$('promo').className='note';$('promo').textContent=t('botCapNote')}
   };
   show();
   screen('result');
+  say(win?'win':'lose');
   if(!roundEndSent){roundEndSent=true;if(window.parent!==window)window.parent.postMessage({source:'mable-playable',type:'round_end',score:Math.round(+vs)},'*')}
   if(online){if(!friend)sync(true).then(()=>{waiting=!Cloud.ready();if(state==='result'&&series===s)show()})}
   else if(Cloud.on()){
