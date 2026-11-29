@@ -23,7 +23,7 @@ function ctlClean(v){
 function sndClean(v){
   v=v&&typeof v==='object'?v:{};
   const lv=(x,d)=>Number.isFinite(x)&&x>=0&&x<=100?Math.round(x/5)*5:d;
-  return {music:lv(v.music,70),sfx:lv(v.sfx,80),voice:lv(v.voice,90),adaptive:typeof v.adaptive==='boolean'?v.adaptive:true};
+  return {music:lv(v.music,70),sfx:lv(v.sfx,80),voice:lv(v.voice,90),adaptive:typeof v.adaptive==='boolean'?v.adaptive:true,style:v.style==='classic'?'classic':'khan'};
 }
 const freshProfile=keep=>Object.assign({name:'NOMAD',avatar:'👑',rank:1000,wins:0,losses:0,coins:0,streak:0,lastClaim:'',account:null,
   theme:0,owned:[0],diff:1,lang:'mn',sound:true,vibration:true,powers:false,fmt:'single',ctl:ctlClean(),snd:sndClean()},keep||{});

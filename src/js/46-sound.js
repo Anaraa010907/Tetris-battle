@@ -108,11 +108,15 @@ function moodFrame(dt){
 function soundDialog(back){
   const s=profile.snd,row=(k)=>'<label class="crange"><span><b>'+esc(t('snd_'+k))+'</b><i id="snd'+k+'Val">'+s[k]+'%</i></span><input type="range" id="snd'+k+'" min="0" max="100" step="5" value="'+s[k]+'"></label>';
   modal('<span class="eyebrow">'+esc(t('settings'))+'</span><h2>'+esc(t('sndTitle'))+'</h2><div class="ctl">'
-    +row('music')+row('sfx')+row('voice')
+    +row('music')+'<button class="ctog" id="sndStyle"><span>'+esc(t('sndStyle'))+'</span><b>'+esc(t(s.style==='classic'?'sndClassic':'sndKhan'))+'</b></button>'
+    +row('sfx')+row('voice')
     +'<button class="ctog" id="sndAdaptive"><span>'+esc(t('sndAdaptive'))+'</span><b>'+esc(t(s.adaptive?'on':'off'))+'</b></button>'
     +'<p class="muted small">'+esc(t('sndAdaptiveNote'))+'</p>'
     +'<div class="row"><button style="flex:1" id="sndTest">'+esc(t('sndTest'))+'</button><button class="primary" style="flex:1" id="sndDone">'+esc(t('done'))+'</button></div></div>');
   for(const k of ['music','sfx','voice'])$('snd'+k).oninput=e=>{profile.snd=sndClean(Object.assign({},profile.snd,{[k]:+e.target.value}));save();applySound();$('snd'+k+'Val').textContent=profile.snd[k]+'%'};
+  // Music style: the Khan battle score built in code (47-music.js) or the classic recorded track; a short taste plays
+  $('sndStyle').onclick=()=>{profile.snd=sndClean(Object.assign({},profile.snd,{style:profile.snd.style==='classic'?'khan':'classic'}));save();soundDialog(back);
+    if(state==='play'){audio.stopMusic();audio.startMusic()}else kmPreview()};
   $('sndAdaptive').onclick=()=>{profile.snd=sndClean(Object.assign({},profile.snd,{adaptive:!profile.snd.adaptive}));save();soundDialog(back)};
   $('sndTest').onclick=()=>{unlockAudio();comboNote(3);setTimeout(()=>say('tsd'),150)};
   $('sndDone').onclick=back||closeModal;

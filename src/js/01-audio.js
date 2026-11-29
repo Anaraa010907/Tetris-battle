@@ -19,9 +19,9 @@ function createAudio({ sounds = {}, music = '', musicVolume = 0.5, maxVoices = 1
   const ctx = Context ? new Context() : null; // starts suspended until a gesture
   const master = ctx ? ctx.createGain() : null;
   if (master) master.connect(ctx.destination);
-  // Two buses under the master: effects and the announcer's voice, each with its own volume
+  // Buses under the master: effects, the announcer's voice and music built in code (47-music.js), each with its own volume
   const buses = {};
-  if (ctx) for (const name of ['sfx', 'voice']) { buses[name] = ctx.createGain(); buses[name].connect(master); }
+  if (ctx) for (const name of ['sfx', 'voice', 'music']) { buses[name] = ctx.createGain(); buses[name].connect(master); }
   let musicLevel = 1;
   const buffers = {};
   const lastStart = {};
@@ -124,6 +124,7 @@ function createAudio({ sounds = {}, music = '', musicVolume = 0.5, maxVoices = 1
       if (track) track.volume = Math.max(0, Math.min(1, musicVolume * music));
       if (buses.sfx) buses.sfx.gain.value = sfx;
       if (buses.voice) buses.voice.gain.value = voice;
+      if (buses.music) buses.music.gain.value = music;
     },
     // Music speed for the moment of the match: above 1 it also rises in pitch, like an arcade "hurry up"
     musicRate(rate) {
@@ -135,6 +136,7 @@ function createAudio({ sounds = {}, music = '', musicVolume = 0.5, maxVoices = 1
     // For sounds built in code (46-sound.js): the context and the effects bus, null without Web Audio
     get context() { return ctx && audible() && ctx.state === 'running' ? ctx : null; },
     get sfxBus() { return buses.sfx || null; },
+    get musicBus() { return buses.music || null; },
     has(name) { return !!buffers[name]; },
     get status(){return {decodedSounds:Object.keys(buffers),contextState:ctx?.state,musicPaused:track?.paused,musicDuration:track?.duration,musicLoop:track?.loop,muted,voices}} ,
   };

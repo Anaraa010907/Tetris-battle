@@ -45,7 +45,7 @@ function startRound(){
 // (at once against the AI or a bot; online, when the server has confirmed it).
 function freezeRound(win){
   const b=boards[0];
-  state='over';heldAction='';audio.stopMusic();sound(win?'clear':'lock');vibrate();
+  state='over';heldAction='';audio.stopMusic();kmEnd(win);sound(win?'clear':'lock');vibrate();
   if(!win)sfx('ko');say('game');
   series.pieces+=b.pieces;series.attack+=b.attack;series.gc+=b.garbageCleared;series.time+=b.time;
   $('gameover').innerHTML='<b>GAME!</b><div id="gdet"></div>';
