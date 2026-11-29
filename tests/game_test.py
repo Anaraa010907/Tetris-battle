@@ -1488,6 +1488,9 @@ async def sound(br):
     # Khan battle music: the score built in code, in stages that follow the fight (47-music.js)
     r = await pg.evaluate("[Object.values(KM_MEL).every(t=>t.length===8&&t.every(b=>b.reduce((a,n)=>a+n.d,0)===16)),Object.values(KM_CH).every(c=>c.length===8&&c.every(b=>b.length===2)),KM_BPM.join()]")
     check('the tunes: 8 bars of 16 sixteenths each, two chords a bar, three tempos', r == [True, True, '140,150,166'], r)
+    await wait(pg, "KM_PIANO.every(m=>audio.has('p'+m))", 8000)
+    r = await pg.evaluate("[KM_PIANO.length,KM_PIANO.every(m=>audio.buffer('p'+m)&&audio.buffer('p'+m).duration>1.4)]")
+    check('the 10 piano samples decode (C2 to F#6, one every 6 semitones)', r == [10, True], r)
     r = await pg.evaluate("""(async()=>{const out=[];
       for(const st of [0,1,2]){const c=new OfflineAudioContext(1,22050*30,22050),L=kmLayers(c,c.destination);let t=.05;
         for(const sec of ['A','B'])for(let bar=0;bar<8;bar++)t+=kmBar(L,t,{stage:st,sec,bar,pass:1,crash:bar===0});
