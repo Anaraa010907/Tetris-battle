@@ -1,11 +1,13 @@
-/* ---------- Khan battle music: an original soundtrack built in code that climbs with the fight ----------
-   Like a battle-royale soundtrack it moves in stages: 0 march (calm), 1 charge (stacks rising, a long game,
-   the deciding game of a series), 2 final (someone near the top). A change waits for the next bar line;
-   going up plays a one-bar drum roll with a climbing arpeggio first, then a crash. Going down waits 4 bars.
-   The tunes are our own: A-minor pentatonic melodies in a galloping horse rhythm, played by a bowed,
-   sliding lead (morin khuur-like) over octave bass. A win ends on a major fanfare, a loss on a falling line.
-   Settings → Sound can switch back to the classic recorded track (profile.snd.style). Runs on the game's
-   AudioContext through the music bus (01-audio.js), so mute, levels and the background pause all apply. */
+/* ---------- Khan battle music: an original piano score built in code that climbs with the fight ----------
+   Like a battle-royale soundtrack it moves in stages: 0 march (calm: piano alone, left hand oom-pah), 1 charge
+   (stacks rising, a long game, the deciding game of a series: driving octaves, arpeggios, drums come in),
+   2 final (someone near the top: the tune in octaves, galloping bass, full drums). A change waits for the
+   next bar line; going up plays a one-bar build-up (tremolo, climbing arpeggio, snare roll), then a crash.
+   Going down waits 4 bars. The tunes are our own: A-minor pentatonic melodies in a galloping horse rhythm.
+   The piano is a set of modelled samples (src/assets/piano, made by tools/piano.py), one every 6 semitones,
+   in a small room. A win ends on a major arpeggio and chord, a loss on a falling line. Settings → Sound can
+   switch back to the classic recorded track (profile.snd.style). Runs on the game's AudioContext through
+   the music bus (01-audio.js), so mute, levels and the background pause all apply. */
 
 const KM_BPM=[140,150,166];
 const kmNote=n=>{const m=/^([A-G])(#?)(\d)$/.exec(n);return 12*(+m[3]+1)+{C:0,D:2,E:4,F:5,G:7,A:9,B:11}[m[1]]+(m[2]?1:0)};
@@ -25,100 +27,94 @@ for(const k in KM_CH)KM_CH[k]=KM_CH[k].split('|').map(b=>b.trim().split(' ').map
 // what each stage plays over its 16 bars, and its drums: x hit, o open hat
 const KM_PLAN=[['A','A'],['A','B'],['B','A']];
 const KM_DRUM=[
-  {k:'x-------x-------',s:'----x-------x---',h:'x-x-x-x-x-x-x-x-',fill:'----x-------x---'},
-  {k:'x---x---x---x---',s:'----x-------x---',h:'xxxxxxxxxxxxxxxx',fill:'----x-------xxxx'},
+  {k:'----------------',s:'----------------',h:'----------------',fill:'----------------'},
+  {k:'x-----x-x-------',s:'----x-------x---',h:'x-x-x-x-x-x-x-x-',fill:'----x-------xxxx'},
   {k:'x---x---x---x-x-',s:'----x-------x---',h:'xxoxxxoxxxoxxxox',fill:'----x---x-x-xxxx'},
 ];
-// bass in each half bar: [step, R root / O octave / F fifth, length]
-const KM_BASS=[[[0,'R',3],[4,'O',2],[6,'F',2]],[[0,'R',2],[2,'O',2],[4,'R',2],[6,'O',2]],[[0,'R',1],[1,'R',1],[2,'O',2],[4,'R',1],[5,'R',1],[6,'O',2]]];
+// the left hand in each half bar: [step, R root / O octave / F fifth / C chord, length]
+const KM_LEFT=[[[0,'R',4],[4,'C',3]],[[0,'R',2],[2,'O',2],[4,'R',2],[6,'O',2]],[[0,'R',1],[1,'R',1],[2,'O',2],[4,'R',1],[5,'R',1],[6,'O',2]]];
+const KM_PIANO=[36,42,48,54,60,66,72,78,84,90];
 
-/* ---------- instruments: a set of shared filters per run, a few nodes per note ---------- */
+/* ---------- instruments: piano samples through a small room, drums synthesised ---------- */
 function kmLayers(c,dest){
-  const L={c,prev:null},lp=(f,q)=>{const x=c.createBiquadFilter();x.type='lowpass';x.frequency.value=f;x.Q.value=q||.7;return x};
+  const L={c},lp=(f)=>{const x=c.createBiquadFilter();x.type='lowpass';x.frequency.value=f;return x};
   const comp=c.createDynamicsCompressor();comp.threshold.value=-16;comp.ratio.value=3;comp.attack.value=.01;comp.release.value=.2;
-  const trim=c.createGain();trim.gain.value=.25;             // as loud as the classic track at the same Music level
-  L.out=c.createGain();L.out.gain.value=1;L.out.connect(comp);comp.connect(trim);trim.connect(dest);
-  L.leadF=lp(2600,1.8);L.lead=c.createGain();L.lead.connect(L.leadF);L.leadF.connect(L.out);
-  // a dotted-eighth echo on the lead
-  L.dly=c.createDelay(1);L.fb=c.createGain();L.fb.gain.value=.28;L.wet=c.createGain();L.wet.gain.value=.2;
-  L.leadF.connect(L.dly);L.dly.connect(L.fb);L.fb.connect(L.dly);L.dly.connect(L.wet);L.wet.connect(L.out);
-  L.bass=c.createGain();const bf=lp(760,3);L.bass.connect(bf);bf.connect(L.out);
-  L.arp=c.createGain();L.arpF=lp(2600);L.arp.connect(L.arpF);L.arpF.connect(L.out);
-  L.pad=c.createGain();const pf=lp(1300);L.pad.connect(pf);pf.connect(L.out);
-  L.drum=c.createGain();L.drum.connect(L.out);
+  const trim=c.createGain();trim.gain.value=.3;             // as loud as the classic track at the same Music level
+  L.out=c.createGain();L.out.connect(comp);comp.connect(trim);trim.connect(dest);
+  // a room: a stereo burst of decaying noise as the impulse response
+  const n=Math.floor(c.sampleRate*1.3),ir=c.createBuffer(2,n,c.sampleRate);
+  for(let ch=0;ch<2;ch++){const d=ir.getChannelData(ch);let lo=0;for(let i=0;i<n;i++){lo+=(Math.random()*2-1-lo)*(.55-.4*i/n);d[i]=lo*Math.exp(-i/(c.sampleRate*.21))*(i<c.sampleRate*.012?0:1)}}
+  L.room=c.createConvolver();L.room.buffer=ir;L.wet=c.createGain();L.wet.gain.value=.3;L.room.connect(L.wet);L.wet.connect(L.out);
+  L.piano=c.createGain();L.piano.connect(L.out);L.piano.connect(L.room);
+  L.lead=c.createGain();L.lead.connect(L.piano);
+  L.left=c.createGain();const lf=lp(2200);L.left.connect(lf);lf.connect(L.piano);
+  L.arp=c.createGain();const af=lp(3200);L.arp.connect(af);af.connect(L.piano);
+  L.drum=c.createGain();L.drum.gain.value=.8;L.drum.connect(L.out);
   const bp=(type,f,q)=>{const x=c.createBiquadFilter();x.type=type;x.frequency.value=f;x.Q.value=q;x.connect(L.drum);return x};
   L.hatF=bp('highpass',7200,.7);L.snrF=bp('bandpass',1800,.8);L.crashF=bp('highpass',3500,.7);L.sweepF=bp('bandpass',400,2.5);
   L.noise=c.createBuffer(1,c.sampleRate,c.sampleRate);const d=L.noise.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
   return L;
 }
-function kmEnv(g,t,d,v,a,r){g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+a);g.gain.exponentialRampToValueAtTime(v*.55,t+Math.max(a+.01,d));g.gain.linearRampToValueAtTime(0,t+d+r)}
-function kmOsc(L,type,f,t,end,out,detune){const o=L.c.createOscillator();o.type=type;o.frequency.setValueAtTime(f,t);if(detune)o.detune.value=detune;o.connect(out);o.start(t);o.stop(end);return o}
-// the lead: saw + square, slides into close notes, vibrato on long ones
-function kmLead(L,t,m,d,v,from){
-  const c=L.c,f=kmHz(m),g=c.createGain(),end=t+d+.08;g.connect(L.lead);kmEnv(g,t,d,v,.012,.06);
-  const o1=kmOsc(L,'sawtooth',f,t,end,g),g2=c.createGain();g2.gain.value=.4;g2.connect(g);const o2=kmOsc(L,'square',f,t,end,g2,7);
-  if(from){for(const o of [o1,o2]){o.frequency.setValueAtTime(kmHz(from),t);o.frequency.exponentialRampToValueAtTime(f,t+.04)}}
-  if(d>=.3){const lfo=c.createOscillator(),lg=c.createGain();lfo.frequency.value=5.5;lg.gain.setValueAtTime(0,t);lg.gain.linearRampToValueAtTime(f*.008,t+.25);
-    lfo.connect(lg);lg.connect(o1.frequency);lg.connect(o2.frequency);lfo.start(t);lfo.stop(end)}
+// one piano note: the nearest sample, shifted to pitch; the damper falls at the end of the note
+const kmOffset={};
+function kmPno(L,t,m,d,v,bus){
+  const sm=KM_PIANO.reduce((a,b)=>Math.abs(b-m)<Math.abs(a-m)?b:a),buf=audio.buffer('p'+sm),c=L.c,g=c.createGain();
+  g.connect(bus||L.lead);g.gain.setValueAtTime(v,t);g.gain.setTargetAtTime(0,t+d,.07);
+  if(!buf){g.gain.setValueAtTime(v*.5,t);const o=c.createOscillator();o.type='triangle';o.frequency.value=kmHz(m);o.connect(g);o.start(t);o.stop(t+d+.4);return}
+  if(kmOffset[sm]===undefined){const x=buf.getChannelData(0);let i=0;while(i<4000&&Math.abs(x[i])<.002)i++;kmOffset[sm]=i/buf.sampleRate}
+  const s=c.createBufferSource();s.buffer=buf;s.playbackRate.value=Math.pow(2,(m-sm)/12);s.connect(g);s.start(t,kmOffset[sm]);s.stop(t+d+.45);
 }
-function kmSoft(L,t,m,d,v,bus,type){const g=L.c.createGain();g.connect(bus);kmEnv(g,t,d,v,.01,.05);kmOsc(L,type||'triangle',kmHz(m),t,t+d+.07,g)}
-function kmBass(L,t,m,d,v){const c=L.c,g=c.createGain(),end=t+d+.05;g.connect(L.bass);kmEnv(g,t,d,v,.004,.03);kmOsc(L,'sawtooth',kmHz(m),t,end,g);
-  const s=c.createGain();s.gain.value=.5;s.connect(g);kmOsc(L,'sine',kmHz(m-12),t,end,s)}
-function kmPluck(L,t,m,v){const g=L.c.createGain();g.connect(L.arp);g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.001,t+.11);kmOsc(L,'square',kmHz(m),t,t+.12,g)}
 function kmNoise(L,t,dur,v,out,decay){const c=L.c,s=c.createBufferSource(),g=c.createGain();s.buffer=L.noise;g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.001,t+(decay||dur));
   s.connect(g);g.connect(out);s.start(t,Math.random()*.5,dur+.05)}
 function kmKick(L,t,v){const c=L.c,o=c.createOscillator(),g=c.createGain();o.frequency.setValueAtTime(150,t);o.frequency.exponentialRampToValueAtTime(46,t+.11);
   g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.001,t+.3);o.connect(g);g.connect(L.drum);o.start(t);o.stop(t+.32)}
 function kmSnare(L,t,v){kmNoise(L,t,.16,v,L.snrF,.15);const g=L.c.createGain();g.connect(L.drum);g.gain.setValueAtTime(v*.6,t);g.gain.exponentialRampToValueAtTime(.001,t+.09);
-  const o=kmOsc(L,'triangle',195,t,t+.1,g);o.frequency.exponentialRampToValueAtTime(140,t+.08)}
+  const o=L.c.createOscillator();o.type='triangle';o.frequency.setValueAtTime(195,t);o.frequency.exponentialRampToValueAtTime(140,t+.08);o.connect(g);o.start(t);o.stop(t+.1)}
 const kmHat=(L,t,v,open)=>kmNoise(L,t,open?.16:.04,v,L.hatF,open?.15:.035);
 const kmCrash=(L,t,v)=>kmNoise(L,t,1.2,v,L.crashF,1.15);
-const kmLow=(r,lo)=>{let m=lo+((r-lo%12)+12)%12;return m};       // the chord root's note at or just above lo
+const kmLow=(r,lo)=>lo+((r-lo%12)+12)%12;                       // the chord root's note at or just above lo
 
 /* ---------- one bar: o = {stage, sec, bar, pass, fill, crash}; returns its length in seconds ---------- */
 function kmBar(L,t0,o){
   const st=o.stage,s=60/KM_BPM[st]/4,len=16*s,dr=KM_DRUM[st];
-  L.dly.delayTime.setValueAtTime(3*s,t0);L.wet.gain.setValueAtTime([.22,.17,.12][st],t0);
-  L.leadF.frequency.setValueAtTime([2800,3600,4400][st],t0);
-  if(o.crash)kmCrash(L,t0,.32);
+  L.wet.gain.setValueAtTime([.34,.26,.2][st],t0);
+  if(o.crash)kmCrash(L,t0,.3);
   if(o.fill){
-    // one bar of build-up on the dominant (E): bass eighths, a snare roll that thickens, a climbing arpeggio and a sweep
+    // one bar of build-up on the dominant (E): left-hand tremolo, a climbing arpeggio, a snare roll and a sweep
     const climb=[52,56,59,64,56,59,64,68,59,64,68,71,64,68,71,76];
     for(let i=0;i<16;i++){const t=t0+i*s,k=i/15;
-      if(i%2===0)kmBass(L,t,40,s*1.6,.16+.1*k);
-      if(i%4===0)kmKick(L,t,.7);
-      if(i>=8||i%2===0)kmSnare(L,t,.12+.38*k);
-      kmPluck(L,t,climb[i],.05+.08*k)}
+      kmPno(L,t,i%2?52:40,s*.95,.2+.25*k,L.left);
+      if(i%4===0)kmKick(L,t,.6);
+      if(i>=8||i%2===0)kmSnare(L,t,.1+.32*k);
+      kmPno(L,t,climb[i],s*.95,.22+.2*k,L.arp)}
     const n=L.c.createBufferSource(),g=L.c.createGain();n.buffer=L.noise;n.loop=true;L.sweepF.frequency.setValueAtTime(300,t0);
-    L.sweepF.frequency.exponentialRampToValueAtTime(7000,t0+len);g.gain.setValueAtTime(.02,t0);g.gain.linearRampToValueAtTime(.22,t0+len);g.gain.linearRampToValueAtTime(0,t0+len+.02);
+    L.sweepF.frequency.exponentialRampToValueAtTime(7000,t0+len);g.gain.setValueAtTime(.01,t0);g.gain.linearRampToValueAtTime(.12,t0+len);g.gain.linearRampToValueAtTime(0,t0+len+.02);
     n.connect(g);g.connect(L.sweepF);n.start(t0);n.stop(t0+len+.05);
-    L.prev=null;return len;
+    return len;
   }
   const ch=KM_CH[o.sec][o.bar],last=o.bar===7,sn=last&&st?dr.fill:dr.s;
   for(let i=0;i<16;i++){const t=t0+i*s;
     if(dr.k[i]==='x')kmKick(L,t,.7);
-    if(sn[i]==='x')kmSnare(L,t,i>=12&&last?.3+.05*(i-12):[.3,.42,.46][st]);
-    if(dr.h[i]!=='-')kmHat(L,t,(i%4===2?1.3:1)*[.1,.12,.14][st],dr.h[i]==='o')}
-  // bass, pad and arpeggio follow the two chords of the bar
-  for(let h=0;h<2;h++){const c=ch[h],root=kmLow(c.r,38),th=t0+8*h*s;
-    for(const [i,w,l] of KM_BASS[st])kmBass(L,th+i*s,w==='O'?root+12:w==='F'?root+7:root,l*s*.9,[.2,.22,.24][st]);
-    if(st<2)for(const iv of c.t)kmSoft(L,th,kmLow(c.r,57)+iv,8*s,st?.03:.045,L.pad);
+    if(sn[i]==='x')kmSnare(L,t,i>=12&&last?.28+.05*(i-12):[.3,.36,.44][st]);
+    if(dr.h[i]!=='-')kmHat(L,t,(i%4===2?1.3:1)*[.1,.1,.13][st],dr.h[i]==='o')}
+  // the left hand and the arpeggio follow the two chords of the bar
+  for(let h=0;h<2;h++){const c=ch[h],root=kmLow(c.r,40),th=t0+8*h*s,mid=kmLow(c.r,55);
+    for(const [i,w,l] of KM_LEFT[st]){
+      if(w==='C'){for(const iv of c.t)kmPno(L,th+i*s,mid+iv,l*s,.2,L.left);continue}
+      kmPno(L,th+i*s,w==='O'?root+12:w==='F'?root+7:root,l*s*.95,[.42,.36,.36][st],L.left)}
     if(st||o.pass){const tones=c.t.map(iv=>kmLow(c.r,57)+iv).concat(kmLow(c.r,57)+12),order=st===2?[0,2,1,3]:[0,1,2,3];
-      for(let i=0;i<8;i++)kmPluck(L,th+i*s,tones[order[i%4]],st===2?.11:st?.09:.05)}}
-  // the tune, with an octave-down double in the final stage
-  for(const n of KM_MEL[o.sec][o.bar]){const t=t0+n.s*s,d=n.d*s*.92,p=L.prev,from=p&&Math.abs(p.m-n.m)<=4&&Math.abs(p.end-t)<.005?p.m:0;
-    kmLead(L,t,n.m,d,(n.s%4?.85:1)*[.22,.25,.28][st],from);
-    if(st===2)kmSoft(L,t,n.m-12,d,.1,L.lead,'triangle');
-    L.prev={m:n.m,end:t+n.d*s}}
+      for(let i=0;i<8;i++)kmPno(L,th+i*s,tones[order[i%4]],s*.9,(i%2?.7:1)*(st===2?.2:st?.17:.12),L.arp)}}
+  // the tune; in the final stage both hands play it in octaves
+  for(const n of KM_MEL[o.sec][o.bar]){const t=t0+n.s*s,d=n.d*s*.95,v=(n.s%4?.85:1)*[.5,.52,.55][st];
+    kmPno(L,t,n.m,d,v);if(st===2)kmPno(L,t,n.m-12,d,v*.6)}
   return len;
 }
-// the end of a match: a major fanfare for a win, a falling minor line for a loss
+// the end of a match: a major arpeggio into a full chord for a win, a falling line into a low minor chord for a loss
 function kmStinger(L,t,win){
-  const s=.1;
-  if(win){[69,73,76,81].forEach((m,i)=>kmLead(L,t+i*s,m,s*.9,.24));kmLead(L,t+4*s,81,1.3,.26,0);kmCrash(L,t+4*s,.3);kmKick(L,t+4*s,.9);
-    for(const m of [57,61,64,69])kmSoft(L,t+4*s,m,1.4,.05,L.pad);kmBass(L,t+4*s,45,1.3,.24)}
-  else{[76,74,72,71].forEach((m,i)=>kmLead(L,t+i*2*s,m,s*1.8,.2));kmLead(L,t+8*s,69,1.2,.19,0);
-    for(const m of [57,60,64])kmSoft(L,t+8*s,m,1.3,.045,L.pad);kmBass(L,t+8*s,45,1.2,.2)}
+  if(win){[57,61,64,69,73,76,81].forEach((m,i)=>kmPno(L,t+i*.065,m,.5,.32+.03*i,L.arp));const t2=t+7*.065;
+    for(const m of [45,57,61,64,69,73,76,81])kmPno(L,t2,m,1.6,m<50?.45:.34);kmCrash(L,t2,.26);kmKick(L,t2,.7)}
+  else{[76,74,72,71].forEach((m,i)=>kmPno(L,t+i*.2,m,.19,.42));const t2=t+.8;
+    for(const m of [33,45,52,57,60,64,69])kmPno(L,t2,m,1.5,m<50?.4:.28)}
 }
 
 /* ---------- playing it live ---------- */
