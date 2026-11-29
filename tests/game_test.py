@@ -532,11 +532,12 @@ async def controls(br):
     await pg.click('#ctlDone')
     check('Done goes back to settings', await pg.evaluate("!!$('ctlBtn')"))
     await pg.click('#saveProfile')
-    # Chrome can drop a file:// page's localStorage on a quick reload after other test contexts ran (seen on main too),
-    # so put the saved profile back before boot: the check is about boot reading and rendering it, not Chrome's storage
+    # Chrome can lose a file:// page's latest localStorage write on a quick reload after other test contexts ran (the
+    # next page sees an older copy or none; seen on main too), so this one load writes the saved profile before boot:
+    # the check is about boot reading and rendering it, not Chrome's storage
     saved = await pg.evaluate("localStorage.getItem('neon-duel')")
-    await pg.add_init_script("if(!localStorage.getItem('neon-duel'))localStorage.setItem('neon-duel',%s)" % json.dumps(saved))
-    await pg.reload()
+    await pg.add_init_script("if(location.search.indexOf('restore=1')>=0)localStorage.setItem('neon-duel',%s)" % json.dumps(saved))
+    await pg.goto('file://' + PAGE + '?restore=1')
     r = await pg.evaluate("({ctl:profile.ctl,hidden:$('controls').hidden,mirror:$('controls').classList.contains('mirror'),big:$('controls').classList.contains('big'),step:G.step,hint:$('hint').textContent===t('hintNoFlick')})")
     check('settings survive a reload and render (gesture-only, mirrored, large)', r == {'ctl': want, 'hidden': True, 'mirror': True, 'big': True, 'step': 19.5, 'hint': True}, r)
     await pg.evaluate("profile.ctl=ctlClean(Object.assign({},profile.ctl,{mode:'both'}));save();applyControls();profile.fmt='single';startPractice()")
@@ -1437,7 +1438,7 @@ async def sound(br):
     r = await pg.evaluate("(()=>{try{for(let i=1;i<=12;i++)comboNote(i);for(const k in SFX)sfx(k);return 'ok'}catch(e){return String(e)}})()")
     check('combo notes and every built sound play without errors', r == 'ok', r)
     check('sound levels: defaults and bad values', await pg.evaluate(
-        "JSON.stringify(sndClean())===JSON.stringify({music:70,sfx:80,voice:90,adaptive:true})&&JSON.stringify(sndClean({music:200,sfx:'x',voice:33,adaptive:0}))===JSON.stringify({music:70,sfx:80,voice:35,adaptive:true})"))
+        "JSON.stringify(sndClean())===JSON.stringify({music:70,sfx:80,voice:90,adaptive:true,style:'khan'})&&JSON.stringify(sndClean({music:200,sfx:'x',voice:33,adaptive:0,style:'x'}))===JSON.stringify({music:70,sfx:80,voice:35,adaptive:true,style:'khan'})&&sndClean({style:'classic'}).style==='classic'"))
     # the announcer: what each lock calls, and who cuts in
     await pg.evaluate("window.SAID=[];const p0=audio.play;audio.play=(n,o)=>{if(n.startsWith('v_'))SAID.push(n.slice(2));return p0(n,o)};0")
     calls = await pg.evaluate("""(()=>{const out=[];const run=f=>{SAID.length=0;sayState.until=0;sayState.queue=[];f();out.push(SAID.join(','));};
@@ -1484,13 +1485,60 @@ async def sound(br):
     await pg.evaluate("(()=>{const b=boards[0];const p=coachPlan(b);for(const m of p.moves){if(m==='L')move(b,-1,0);else if(m==='R')move(b,1,0);else if(m==='C')rotate(b,1);else if(m==='A')rotate(b,-1);else if(m==='D')while(move(b,0,1));}hard(b)})()")
     check('in a game: the T-spin double is called out', await pg.evaluate("SAID.includes('tsd')"), await pg.evaluate("SAID"))
     await pg.evaluate("leaveMatch()")
+    # Khan battle music: the score built in code, in stages that follow the fight (47-music.js)
+    r = await pg.evaluate("[Object.values(KM_MEL).every(t=>t.length===8&&t.every(b=>b.reduce((a,n)=>a+n.d,0)===16)),Object.values(KM_CH).every(c=>c.length===8&&c.every(b=>b.length===2)),KM_BPM.join()]")
+    check('the tunes: 8 bars of 16 sixteenths each, two chords a bar, three tempos', r == [True, True, '140,150,166'], r)
+    r = await pg.evaluate("""(async()=>{const out=[];
+      for(const st of [0,1,2]){const c=new OfflineAudioContext(1,22050*30,22050),L=kmLayers(c,c.destination);let t=.05;
+        for(const sec of ['A','B'])for(let bar=0;bar<8;bar++)t+=kmBar(L,t,{stage:st,sec,bar,pass:1,crash:bar===0});
+        t+=kmBar(L,t,{stage:st,fill:true});kmStinger(L,t,st!==1);
+        const d=(await c.startRendering()).getChannelData(0);let pk=0,sum=0;for(const v of d){pk=Math.max(pk,Math.abs(v));sum+=v*v}
+        out.push([+pk.toFixed(2),+Math.sqrt(sum/d.length).toFixed(3)])}
+      return out})()""")
+    check('every stage, the build-up bar and both endings render: sound, no clipping', all(0.01 < rms and pk < 1 for pk, rms in r), r)
+    r = await pg.evaluate("""(()=>{const st=[];KM.stage=0;KM.to=-1;KM.pos=0;KM.down=0;
+      const a=kmAdvance(2);st.push(a.fill,a.stage);const b=kmAdvance(2);st.push(b.stage,b.crash,b.sec);
+      for(let i=0;i<3;i++)kmAdvance(0);st.push(KM.stage);kmAdvance(0);st.push(KM.stage);return st})()""")
+    check('stage changes: up waits one build-up bar then crashes into the final tune; down waits 4 bars, one step', r == [True, 0, 2, True, 'B', 2, 1], r)
+    await pg.evaluate("profile.fmt='single';startPractice()")
+    await pg.evaluate(FREEZE)
+    await pg.wait_for_timeout(400)
+    check('in a game the Khan battle music plays and the recorded track rests', await pg.evaluate("KM.on&&!!KM.L&&document.querySelector('audio[loop]').paused&&KM.stage===0"))
+    r = await pg.evaluate("""(()=>{const out=[],t0=boards[0].time;
+      boards[0].time=80;out.push(kmWanted());boards[0].time=t0;
+      series.target=3;series.me=2;series.foe=2;out.push(kmWanted());series.target=1;series.me=series.foe=0;
+      profile.snd.adaptive=false;moodState.level=2;out.push(kmWanted());profile.snd.adaptive=true;moodState.level=0;
+      return out})()""")
+    check('a long game and the deciding game move to the charge; adaptive off stays calm', r == [1, 1, 0], r)
+    await pg.evaluate("(()=>{const b=boards[0];for(let y=4;y<H;y++){b.cells[y]=Array(W).fill(8);b.cells[y][y%W]=0}})()")
+    try:
+        await wait(pg, "KM.stage===2", 7000); ok = True
+    except TimeoutError:
+        ok = False
+    check('a high stack: the music climbs to the final round within a couple of bars', ok, await pg.evaluate("[KM.stage,KM.to,moodState.level]"))
+    await pg.evaluate("boards[0].cells=Array.from({length:H},emptyRow)")
+    r = await pg.evaluate("(()=>{try{kmEnd(true);kmEnd(false);return 'ok'}catch(e){return String(e)}})()")
+    check('win and loss endings play', r == 'ok', r)
+    await pg.evaluate("leaveMatch()")
+    await pg.wait_for_timeout(250)
+    check('leaving the match stops it', await pg.evaluate("!KM.on&&!KM.L"))
     # Settings → Sound
     await pg.click('#settings'); await pg.click('#sndBtn')
+    check('Settings → Sound: the music style, Khan battle by default', await pg.evaluate("$('sndStyle').textContent.includes(t('sndKhan'))"))
+    await pg.click('#sndStyle')
+    await pg.wait_for_timeout(300)
+    r = await pg.evaluate("[profile.snd.style,JSON.parse(localStorage.getItem('neon-duel')).snd.style,$('sndStyle').textContent.includes(t('sndClassic')),KM.on,document.querySelector('audio[loop]').paused]")
+    check('switching to Classic is saved and plays a taste of the recorded track', r == ['classic', 'classic', True, False, False], r)
+    await pg.click('#sndStyle')
+    await pg.wait_for_timeout(300)
+    r = await pg.evaluate("[profile.snd.style,KM.on,KM.preview,document.querySelector('audio[loop]').paused]")
+    check('and back to Khan battle, with a taste of the charge', r == ['khan', True, 1, True], r)
+    await pg.evaluate("audio.stopMusic()")
     check('Settings → Sound has three levels and the adaptive switch', await pg.evaluate("!!$('sndmusic')&&!!$('sndsfx')&&!!$('sndvoice')&&$('sndAdaptive').textContent.includes(t('on'))"))
     await pg.fill('#sndmusic', '40'); await pg.fill('#sndvoice', '0')
     await pg.click('#sndAdaptive')
     r = await pg.evaluate("[JSON.parse(localStorage.getItem('neon-duel')).snd,document.querySelector('audio[loop]')?Math.round(document.querySelector('audio[loop]').volume*1000):-1]")
-    check('levels and the switch are saved and applied', r[0] == {'music': 40, 'sfx': 80, 'voice': 0, 'adaptive': False} and r[1] == round(.28 * .4 * 1000), r)
+    check('levels and the switch are saved and applied', r[0] == {'music': 40, 'sfx': 80, 'voice': 0, 'adaptive': False, 'style': 'khan'} and r[1] == round(.28 * .4 * 1000), r)
     await pg.screenshot(path=OUT + 'sound_settings.png')
     await pg.click('#sndDone')
     check('Done returns to Settings', await pg.evaluate("!!$('sndBtn')"))

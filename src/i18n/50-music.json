@@ -1,0 +1,12 @@
+{
+  "en": {
+    "sndStyle": "Music",
+    "sndKhan": "Khan battle",
+    "sndClassic": "Classic"
+  },
+  "mn": {
+    "sndStyle": "Хөгжим",
+    "sndKhan": "Хааны тулаан",
+    "sndClassic": "Сонгодог"
+  }
+}

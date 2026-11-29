@@ -29,7 +29,8 @@ JS file map: `10-profile` (saved profile, translate), `11-ranks` (daily reward, 
 (actions), `43-handling` (DAS / ARR / soft drop for held buttons and keys), `44-coach` (admin-only coach
 for practice games: best placement search, hint drawing, admin sign-in; see `docs/ADMIN.md`), `45-lessons` (first-run
 control style chooser, 10 hands-on lessons taught by the coach, Help menu, attack table), `46-sound` (English
-announcer calls from `src/assets/voice/`, music that speeds up in danger, Web Audio effects, Settings → Sound), `50-match` (practice / bot /
+announcer calls from `src/assets/voice/`, music that speeds up in danger, Web Audio effects, Settings → Sound), `47-music` (Khan battle music built in code:
+original tunes in three stages that climb with the fight, win and loss endings; the recorded track stays as Classic), `50-match` (practice / bot /
 online / friend series flow, results), `51-online` (Realtime client, matchmaking, live 1v1), `52-friends`
 (friend rooms by code, unranked), `59-skins` (block skins registry, tile styles, previews), `60-render`,
 `61-loop`, `62-fx` (sparks, attack orbs, shake, progress bar, celebrations), `63-home` (home screen art),

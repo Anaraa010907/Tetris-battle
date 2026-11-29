@@ -5,7 +5,7 @@
     "snd_sfx": "Effects",
     "snd_voice": "Announcer voice",
     "sndAdaptive": "Music follows the fight",
-    "sndAdaptiveNote": "The music speeds up with a heartbeat when your stack gets high or garbage is coming, and calms down when you are safe again.",
+    "sndAdaptiveNote": "Khan battle music climbs from a march to a charge to the final round as the fight heats up, and settles again when you are safe; the classic track speeds up instead. A heartbeat warns you when your stack gets high or garbage is coming.",
     "sndTest": "Test"
   },
   "mn": {
@@ -14,7 +14,7 @@
     "snd_sfx": "Эффект",
     "snd_voice": "Хөтлөгчийн дуу",
     "sndAdaptive": "Хөгжим тулаанд тааруулах",
-    "sndAdaptiveNote": "Самбар өндөр болох эсвэл хог мөр ирж байвал хөгжим зүрхний цохилттой хамт хурдасна. Аюулгүй болоход буцаад тайвширна.",
+    "sndAdaptiveNote": "Хааны тулаан хөгжим тулаан ширүүсэх тусам жагсаалаас довтолгоо, тэгээд эцсийн тулаан руу шилжиж, аюулгүй болоход буцаад намдана. Сонгодог хөгжим харин хурдасдаг. Самбар өндөр болох эсвэл хог мөр ирж байвал зүрхний цохилт сонсогдоно.",
     "sndTest": "Турших"
   }
 }
